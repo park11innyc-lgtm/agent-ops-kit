@@ -195,7 +195,10 @@ def mask_in_place(fp, vals):
 
 def scrub_files(vals, dry):
     hits, flagged, unreadable = 0, [], []
-    for dp, _, fs in os.walk(ROOT):
+
+    def unlistable(err):  # os.walk skips a directory it can't list; record it so the pass is not marked clean
+        unreadable.append(os.path.relpath(err.filename, ROOT) if err.filename else '?')
+    for dp, _, fs in os.walk(ROOT, onerror=unlistable):
         for f in fs:
             fp = os.path.join(dp, f)
             if f in SKIP_FILES or f.startswith('claude-mem.db'):

@@ -199,6 +199,17 @@ class MemRedact(unittest.TestCase):
         self.assertIn("unreadable files not checked: locked.log", r.stderr)
         self.assertFalse((tmp / "state.json").exists())   # an unchecked file means the pass is not clean
 
+    @unittest.skipIf(os.geteuid() == 0, "root lists mode-000 dirs")
+    def test_unlistable_dir_blocks_the_clean_mark(self):
+        tmp, root, cfg, secret = self.setup_store()
+        sub = root / "transcripts"; sub.mkdir(); (sub / "t.jsonl").write_text("x"); sub.chmod(0)
+        try:
+            r = run("mem_redact_v1.py", "", {"MEM_REDACT_SETTINGS": str(cfg)})
+        finally:
+            sub.chmod(0o700)
+        self.assertIn("unreadable files not checked: transcripts", r.stderr)
+        self.assertFalse((tmp / "state.json").exists())
+
     def test_short_keyed_password_scrubbed(self):
         tmp = Path(tempfile.mkdtemp())
         pw = "Kx7" + "q2Lm9"                                   # 8 chars under a PASSWORD key
