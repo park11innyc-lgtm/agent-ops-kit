@@ -7,6 +7,9 @@ poller that never stopped, a secret sitting in a memory database. Stdlib Python 
 Each tool reads a `settings_v1.json` next to it (or the file an env var names), so nothing is hardcoded.
 Runtime state defaults to `~/.agent-ops/`.
 
+**Case study:** [How the ideas became structure](case-study/LEDGER.md): 15 failures, the rule each produced, the
+tool that enforces it, and the measured result, with a [diagram](case-study/ARCHITECTURE.svg) of how the pieces fit.
+
 | Tool | What it does | Check: |
 |---|---|---|
 | [`templates/CLAUDE.md.template`](templates/CLAUDE.md.template) | An "agent operating system": one global instruction file for response style, approvals, judgment rules, secrets and memory, with per-project knowledge homes. | Check: a new session in any folder follows the same rules and names the project home it read. |
