@@ -13,7 +13,11 @@ import json, re, sys
 
 try:
     cmd = (json.load(sys.stdin).get("tool_input") or {}).get("command") or ""
-except Exception:
+except (ValueError, AttributeError) as e:  # not JSON, or not the PreToolUse object shape
+    print(f"gh_log_guard_v1: malformed hook input ({type(e).__name__}), not checked", file=sys.stderr)
+    sys.exit(0)
+if not isinstance(cmd, str):
+    print("gh_log_guard_v1: tool_input.command is not a string, not checked", file=sys.stderr)
     sys.exit(0)
 
 raw = cmd

@@ -115,7 +115,9 @@ def secret_values(listing=None):
                 vals.add(open(X(s), encoding='utf-8', errors='replace').read().strip())
             else:
                 from_env(X(s), vals)
-        except Exception:
+        except (OSError, ValueError, AttributeError, TypeError) as e:
+            # unreadable file, bad JSON/encoding, or an unexpected shape: skip this store, say which (never a value)
+            print(f'[mem-redact v1] store {s} skipped: {type(e).__name__}', file=sys.stderr)
             continue
         if listing is not None:
             listing.append((s, len(vals) - before))
@@ -135,8 +137,12 @@ def gate(dry):
     newest = max((os.path.getmtime(os.path.join(dp, f)) for dp, _, fs in os.walk(ROOT) for f in fs), default=0)
     newest = max([newest] + source_mtimes())
     try:
-        last = json.load(open(STATE)).get('clean_at', 0)
-    except Exception:
+        with open(STATE) as fh:
+            last = json.load(fh).get('clean_at', 0)
+    except FileNotFoundError:
+        last = 0  # first run
+    except (OSError, ValueError, AttributeError) as e:
+        print(f'[mem-redact v1] state file unreadable ({type(e).__name__}); running a full pass', file=sys.stderr)
         last = 0
     return dry or newest > last
 
@@ -185,15 +191,19 @@ def mask_in_place(fp, vals):
 
 
 def scrub_files(vals, dry):
-    hits, flagged = 0, []
+    hits, flagged, unreadable = 0, [], []
     for dp, _, fs in os.walk(ROOT):
         for f in fs:
             fp = os.path.join(dp, f)
             if f in SKIP_FILES or f.startswith('claude-mem.db'):
                 continue
             try:
-                raw = open(fp, 'rb').read()
-            except Exception:
+                with open(fp, 'rb') as fh:
+                    raw = fh.read()
+            except FileNotFoundError:
+                continue  # rotated or removed by a live writer mid-walk: nothing left to scrub
+            except OSError:
+                unreadable.append(os.path.relpath(fp, ROOT))  # not checked, so the pass is not clean
                 continue
             n = sum(raw.count(v.encode()) for v in vals)
             if not n:
@@ -203,7 +213,7 @@ def scrub_files(vals, dry):
                 mask_in_place(fp, vals)
             elif not f.endswith(TEXT_EXT):
                 flagged.append(os.path.relpath(fp, ROOT))
-    return hits, flagged
+    return hits, flagged, unreadable
 
 
 def main():
@@ -219,15 +229,17 @@ def main():
     started = time.time()  # watermark: anything written after this is re-checked next run
     vals = secret_values()
     db_hits = scrub_db(vals, dry)
-    file_hits, flagged = scrub_files(vals, dry)
-    if not dry and not flagged:
+    file_hits, flagged, unreadable = scrub_files(vals, dry)
+    if not dry and not flagged and not unreadable:
         os.makedirs(os.path.dirname(STATE), exist_ok=True)
         json.dump({'clean_at': started, 'values_checked': len(vals), 'version': 1}, open(STATE, 'w'))
-    if db_hits or file_hits or dry:
+    if db_hits or file_hits or dry or unreadable:
         verb = 'found' if dry else 'redacted'
         msg = f'[mem-redact v1] {verb} {db_hits} DB cells, {file_hits} file hits; {len(vals)} values checked'
         if flagged:
             msg += f'; binary files still holding secrets: {", ".join(flagged)}'
+        if unreadable:
+            msg += f'; unreadable files not checked: {", ".join(unreadable)}'
         print(msg, file=sys.stderr)
 
 

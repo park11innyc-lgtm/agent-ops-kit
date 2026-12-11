@@ -30,6 +30,22 @@ class GhLogGuard(unittest.TestCase):
     def test_malformed_input_fails_open(self):
         self.assertEqual(run("gh_log_guard_v1.py", "not json").returncode, 0)
 
+    def test_malformed_input_says_why(self):
+        # fail-open stays, but each unreadable shape names itself on stderr instead of passing silently
+        for payload in ("not json", json.dumps(["a"]), json.dumps({"tool_input": "x"}), json.dumps({"tool_input": {"command": 5}})):
+            r = run("gh_log_guard_v1.py", payload)
+            self.assertEqual(r.returncode, 0, payload); self.assertIn("not checked", r.stderr, payload)
+
+    def test_inline_interpreter_indirection_blocks(self):
+        # audit deferred gap: script/interpreter indirection. Inline forms are on the command line, so they are caught;
+        # a separate script file run later is out of scope by design (README security model: a tripwire, not a sandbox)
+        for cmd in ("bash -c 'gh auth token'", 'sh -c "gh run view 1 --log"', "env gh auth token", "command gh auth token",
+                    'python3 -c "import subprocess; subprocess.run([\'gh\', \'auth\', \'token\'])"',
+                    'python3 -c "import subprocess; subprocess.run([\'gh\',\'auth\',\'token\'])"',
+                    'python3 -c "import os; os.system(\'gh run download 5\')"',
+                    'node -e "require(\'child_process\').execSync(\'gh auth token\')"'):
+            self.assertEqual(self.rc(cmd), 2, cmd)
+
 
 class TabGuard(unittest.TestCase):
     def transcript(self, names):
@@ -50,6 +66,55 @@ class TabGuard(unittest.TestCase):
 
     def test_no_loop(self):
         self.assertEqual(self.out(["mcp__Claude_Browser__tabs_create"], active=True), "")
+
+    def batch(self, browser, actions):
+        name = "mcp__claude-in-chrome__browser_batch" if browser == "chrome" else "mcp__Claude_Browser__browser_batch"
+        return {"type": "tool_use", "name": name, "input": {"actions": [{"name": a, "input": {}} for a in actions]}}
+
+    def run_lines(self, lines, active=False):
+        f = Path(tempfile.mkdtemp()) / "s.jsonl"
+        f.write_text("\n".join(l if isinstance(l, str) else json.dumps({"message": {"content": [l]}}) for l in lines))
+        log = Path(tempfile.mkdtemp()) / "t.log"
+        r = run("tab_guard_v1.py", json.dumps({"transcript_path": str(f), "stop_hook_active": active}), {"TAB_GUARD_LOG": str(log)})
+        return r, (log.read_text() if log.exists() else "")
+
+    def test_counting_per_browser_and_inside_batches(self):
+        # audit deferred gap: create/close counting. Each browser keeps its own count; batched actions count too.
+        tu = lambda n: {"type": "tool_use", "name": n, "input": {}}
+        r, _ = self.run_lines([self.batch("chrome", ["tabs_create_mcp", "navigate", "tabs_create_mcp"]),
+                               tu("mcp__claude-in-chrome__tabs_close_mcp")])
+        self.assertIn("1 tab(s) in the user's real Chrome", json.loads(r.stdout)["reason"])
+        # an in-app close never offsets a Chrome tab
+        r, _ = self.run_lines([tu("mcp__claude-in-chrome__tabs_create_mcp"), tu("mcp__Claude_Browser__tabs_close")])
+        self.assertEqual(json.loads(r.stdout)["decision"], "block")
+        # opened and closed inside batches: nothing open
+        r, _ = self.run_lines([self.batch("app", ["tabs_create", "tabs_close"]), self.batch("chrome", ["tabs_create_mcp"]),
+                               self.batch("chrome", ["tabs_close_mcp"])])
+        self.assertEqual(r.stdout, "")
+        # extra in-app closes (the user's own tabs) never hide an open Chrome tab
+        r, _ = self.run_lines([tu("mcp__Claude_Browser__tabs_close"), tu("mcp__Claude_Browser__tabs_close"),
+                               tu("mcp__claude-in-chrome__tabs_create_mcp")])
+        self.assertIn("real Chrome", json.loads(r.stdout)["reason"])
+        # tabs_context reads are not creates
+        r, _ = self.run_lines([tu("mcp__claude-in-chrome__tabs_context_mcp"), tu("mcp__Claude_Browser__tabs_context")])
+        self.assertEqual(r.stdout, "")
+
+    def test_malformed_lines_skipped_and_logged(self):
+        r, log = self.run_lines(['{"torn": "tabs_create', '["tabs_create"]',
+                                 {"type": "tool_use", "name": "mcp__Claude_Browser__tabs_create", "input": {}}])
+        self.assertEqual(json.loads(r.stdout)["decision"], "block")   # the good line still counts
+        self.assertIn("skipped 2 malformed transcript line(s)", log)
+
+    def test_malformed_input_passes_with_reason(self):
+        for payload in ("not json", json.dumps([1])):
+            r = run("tab_guard_v1.py", payload)
+            self.assertEqual((r.returncode, r.stdout), (0, ""), payload); self.assertIn("not checked", r.stderr)
+
+    def test_unwritable_log_still_blocks(self):
+        f = self.transcript(["mcp__Claude_Browser__tabs_create"])
+        blocker = Path(tempfile.mkdtemp()) / "file"; blocker.write_text("x")   # a file where the log dir should be
+        r = run("tab_guard_v1.py", json.dumps({"transcript_path": f}), {"TAB_GUARD_LOG": str(blocker / "t.log")})
+        self.assertEqual(json.loads(r.stdout)["decision"], "block"); self.assertIn("log write failed", r.stderr)
 
 
 class MemRedact(unittest.TestCase):
@@ -92,6 +157,47 @@ class MemRedact(unittest.TestCase):
         row = sqlite3.connect(root / "claude-mem.db").execute("select a, b from obs").fetchone()
         self.assertEqual(row, ("saw [REDACTED]", "also [REDACTED]"))
 
+    def setup_store(self, stores_extra=()):
+        tmp = Path(tempfile.mkdtemp())
+        secret = "Pw" + "4" * 10 + "mnoPQR" * 3
+        env_file = tmp / "app.env"; env_file.write_text("API_TOKEN=%s\n" % secret)
+        root = tmp / "mem"; root.mkdir()
+        con = sqlite3.connect(root / "claude-mem.db")
+        con.execute("create table obs (a text)"); con.execute("insert into obs values (?)", ("x %s y" % secret,))
+        con.commit(); con.close()
+        cfg = tmp / "settings.json"
+        cfg.write_text(json.dumps({"mem_redact": {"mem_root": str(root), "db_name": "claude-mem.db", "state_file": str(tmp / "state.json"),
+                                                  "secret_stores": [*(str(tmp / s) for s in stores_extra), str(env_file)]}}))
+        return tmp, root, cfg, secret
+
+    def test_bad_secret_store_reported(self):
+        tmp, root, cfg, secret = self.setup_store(["bad.json"])
+        (tmp / "bad.json").write_text("{not json")
+        r = run("mem_redact_v1.py", "", {"MEM_REDACT_SETTINGS": str(cfg)})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("bad.json skipped: JSONDecodeError", r.stderr)
+        self.assertNotIn(secret, r.stderr + r.stdout)
+        self.assertEqual(sqlite3.connect(root / "claude-mem.db").execute("select a from obs").fetchone()[0], "x [REDACTED] y")
+
+    def test_corrupt_state_runs_a_full_pass(self):
+        tmp, root, cfg, secret = self.setup_store()
+        (tmp / "state.json").write_text("[1, 2]")   # valid JSON, wrong shape
+        r = run("mem_redact_v1.py", "", {"MEM_REDACT_SETTINGS": str(cfg)})
+        self.assertIn("state file unreadable (AttributeError)", r.stderr)
+        self.assertEqual(sqlite3.connect(root / "claude-mem.db").execute("select a from obs").fetchone()[0], "x [REDACTED] y")
+        self.assertIn("clean_at", json.loads((tmp / "state.json").read_text()))
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads mode-000 files")
+    def test_unreadable_log_blocks_the_clean_mark(self):
+        tmp, root, cfg, secret = self.setup_store()
+        locked = root / "locked.log"; locked.write_text("x"); locked.chmod(0)
+        try:
+            r = run("mem_redact_v1.py", "", {"MEM_REDACT_SETTINGS": str(cfg)})
+        finally:
+            locked.chmod(0o600)
+        self.assertIn("unreadable files not checked: locked.log", r.stderr)
+        self.assertFalse((tmp / "state.json").exists())   # an unchecked file means the pass is not clean
+
     def test_short_keyed_password_scrubbed(self):
         tmp = Path(tempfile.mkdtemp())
         pw = "Kx7" + "q2Lm9"                                   # 8 chars under a PASSWORD key
@@ -106,6 +212,25 @@ class MemRedact(unittest.TestCase):
         r = run("mem_redact_v1.py", "", {"MEM_REDACT_SETTINGS": str(cfg)})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(sqlite3.connect(root / "claude-mem.db").execute("select a from obs").fetchone()[0], "pw [REDACTED] pin 48213307")
+
+
+class ExampleHookWiring(unittest.TestCase):
+    """audit deferred gap: guard code and settings. File permissions are the installer's job (README security model);
+    what the kit can check is that its example wires each guard to the right event and points at scripts that exist."""
+
+    def test_example_settings_wire_every_guard(self):
+        ex = json.loads((HERE.parent / "examples" / "claude-settings-hooks.json").read_text())["hooks"]
+
+        def cmds(event, matcher=None):
+            return [h["command"] for blk in ex.get(event, []) if blk.get("matcher") == matcher for h in blk["hooks"]]
+        self.assertTrue(any("gh_log_guard_v1.py" in c for c in cmds("PreToolUse", "Bash")))
+        stop = cmds("Stop")
+        self.assertTrue(any("tab_guard_v1.py" in c for c in stop)); self.assertTrue(any("mem_redact_v1.py" in c for c in stop))
+        self.assertTrue(any("session_hook_v1.py" in c for c in cmds("SessionStart")))
+        for blk in [b for v in ex.values() for b in v]:
+            for h in blk["hooks"]:
+                rel = h["command"].split("~/agent-ops-kit/", 1)[1]
+                self.assertTrue((HERE.parent / rel).is_file(), rel)
 
 
 if __name__ == "__main__":

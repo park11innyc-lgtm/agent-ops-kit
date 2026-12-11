@@ -1,4 +1,4 @@
-import io, json, os, sys, tempfile, unittest
+import io, json, os, sys, tempfile, unittest, unittest.mock
 from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import route_v1 as R
@@ -78,6 +78,35 @@ class T(unittest.TestCase):
     def test_missing_key(self):
         rc, o = self.run_r(["x", "--kind", "draft", "--run"], key=None)
         self.assertEqual(rc, 3); self.assertEqual(self.calls, [])
+
+    def test_unexpected_error_books_worst_case_then_reraises(self):
+        def bug(*a, **k):
+            raise RuntimeError("bug after send")
+        self.post = bug
+        with self.assertRaises(RuntimeError):
+            self.run_r(["x", "--kind", "draft", "--run"])
+        rec = json.loads(open(self.ledger).read().splitlines()[-1])
+        self.assertEqual(rec["status"], "error:RuntimeError"); self.assertGreater(rec["usd"], 0)
+
+    def test_unexpected_response_shape_books_worst_case(self):
+        self.post = lambda *a, **k: (200, {"choices": "not a list", "content": "not a list of blocks"})
+        rc, o = self.run_r(["x", "--kind", "draft", "--run"])
+        self.assertEqual(rc, 1)
+        rec = json.loads(open(self.ledger).read().splitlines()[-1])
+        self.assertEqual(rec["status"], "error:AttributeError"); self.assertGreater(rec["usd"], 0)
+
+    def test_unreadable_error_body_keeps_status(self):
+        import urllib.error
+
+        class Body:
+            def read(self, n=-1):
+                return b"<html>bad gateway"
+
+            def close(self):
+                pass
+        err = urllib.error.HTTPError("https://x.invalid", 502, "bad", {}, Body())
+        with unittest.mock.patch.object(R.urllib.request, "urlopen", side_effect=err):
+            self.assertEqual(R.http_post("https://x.invalid", {}, {}, 1), (502, {}))
 
 
 class ReviewFixes(unittest.TestCase):

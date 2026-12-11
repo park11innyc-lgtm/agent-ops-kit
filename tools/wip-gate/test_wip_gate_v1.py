@@ -1,4 +1,5 @@
 import io, json, os, sys, tempfile, unittest
+from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wip_gate_v1 as W
 
@@ -44,6 +45,24 @@ class T(unittest.TestCase):
     def test_untracked_project(self):
         self.assertEqual(W.check(self.S, "other", gh=lambda a: [], out=io.StringIO()), 0)
 
+
+    def test_gh_missing_or_garbled_is_unknown_with_reason(self):
+        err = io.StringIO()
+        with mock.patch.object(W.subprocess, "run", side_effect=FileNotFoundError("gh")), mock.patch.object(W.sys, "stderr", err):
+            self.assertIsNone(W.gh_json(["pr", "list"]))
+        self.assertIn("wip: gh pr list failed: FileNotFoundError", err.getvalue())
+        bad = W.subprocess.CompletedProcess([], 0, "not json", "")
+        with mock.patch.object(W.subprocess, "run", return_value=bad), mock.patch.object(W.sys, "stderr", io.StringIO()):
+            self.assertIsNone(W.gh_json(["pr", "list"]))
+        rc, o = self.run_check(None)
+        self.assertEqual(rc, 0); self.assertIn("UNKNOWN", o)
+
+    def test_corrupt_snapshot_is_recollected(self):
+        open(os.path.join(self.S["state_dir"], "board.json"), "w").write("[1]")
+        err = io.StringIO()
+        with mock.patch.object(W.sys, "stderr", err):
+            rc, o = self.run_check([pr(1), pr(2), pr(3)])
+        self.assertEqual(rc, 3); self.assertIn("snapshot unreadable (TypeError)", err.getvalue())
 
 if __name__ == "__main__":
     unittest.main()

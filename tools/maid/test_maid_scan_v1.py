@@ -46,5 +46,56 @@ class T(unittest.TestCase):
         self.assertIn("Skipped project", self.scan("dead", "--stdout").stdout)
 
 
+    # --- audit deferred gaps: the unpinned vulture fetch (since fixed) and maid's walk + git argv as its own unit ---
+
+    def fakebin(self, *names):
+        b = self.tmp / "bin"; b.mkdir(exist_ok=True)
+        for n in names:
+            (b / n).write_text("#!/bin/sh\ntouch %s\n" % (self.tmp / ("RAN-" + n))); (b / n).chmod(0o755)
+        return str(b)
+
+    def test_deep_never_fetches_vulture(self):
+        path = self.fakebin("uvx", "pipx", "pip", "pip3")   # a fetcher on PATH must still never be run
+        r = subprocess.run([sys.executable, "-I", str(HERE / "maid_scan_v1.py"), "p", "--stdout", "--deep"], capture_output=True,
+                           text=True, env={**os.environ, "MAID_SETTINGS": str(self.cfg), "PATH": path + ":/usr/bin:/bin"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("vulture skipped: not installed", r.stdout)
+        self.assertEqual(sorted(p.name for p in self.tmp.glob("RAN-*")), [])
+
+    def test_walk_skips_symlinks_and_nested_repos(self):
+        outside = self.tmp / "outside"; outside.mkdir(); (outside / "secret.bak").write_text("x")
+        (self.tmp / "proj" / "link").symlink_to(outside)                  # a symlinked dir pointing out of the target
+        (self.tmp / "proj" / "file.bak").symlink_to(outside / "secret.bak")  # a symlinked file
+        nested = self.tmp / "proj" / "vendor"; (nested / ".git").mkdir(parents=True); (nested / "old.bak").write_text("x")
+        r = self.scan("p", "--stdout")
+        self.assertIn("Backup files (.bak/.orig/~): **1**", r.stdout)   # only proj/app.py.bak
+        self.assertNotIn("secret.bak", r.stdout); self.assertNotIn("old.bak", r.stdout)
+
+    def git(self, repo, *a):
+        mail = "@".join(["t", "example.invalid"])
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t",
+               "GIT_AUTHOR_EMAIL": mail, "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": mail}
+        subprocess.run(["git", "-C", str(repo), *a], env=env, check=True, capture_output=True)
+
+    def test_git_section_with_odd_path_and_branch_names(self):
+        repo = self.tmp / "-odd dir; echo hi"                           # spaces, a leading dash and shell syntax in the name
+        repo.mkdir(); (repo / "a.py").write_text("x = 1\n")
+        self.git(repo, "init", "-q", "-b", "main"); self.git(repo, "add", "."); self.git(repo, "commit", "-qm", "init")
+        self.git(repo, "branch", "done-$(id)")                           # merged into main, shell syntax in the name
+        self.git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+        s = json.loads(self.cfg.read_text()); s["targets"] = {"p": [str(repo)]}; self.cfg.write_text(json.dumps(s))
+        r = self.scan("p", "--stdout")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Local branches already merged into `origin/main`: **1**", r.stdout)  # done-$(id), read as a name
+        self.assertNotIn("uid=", r.stdout + r.stderr)
+
+    def test_git_missing_is_reported_not_clean(self):
+        repo = self.tmp / "proj"; (repo / ".git").mkdir()
+        r = subprocess.run([sys.executable, "-I", str(HERE / "maid_scan_v1.py"), "p", "--stdout"], capture_output=True, text=True,
+                           env={**os.environ, "MAID_SETTINGS": str(self.cfg), "PATH": self.fakebin()})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("maid: git symbolic-ref", r.stderr); self.assertIn("FileNotFoundError", r.stderr)
+
 if __name__ == "__main__":
     unittest.main()
