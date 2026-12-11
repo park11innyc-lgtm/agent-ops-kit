@@ -130,18 +130,29 @@ def secret_values(listing=None, skipped=None):
     return sorted((v for v in vals if len(v) >= MIN_KEYED), key=len, reverse=True)
 
 
+def mtime(p):
+    """a file's mtime for the gate: one removed mid-walk (log rotation) counts as unchanged; one that can't be
+    stat'ed counts as newest, so the pass runs and scrub_files reports it"""
+    try:
+        return os.path.getmtime(p)
+    except FileNotFoundError:
+        return 0
+    except OSError:
+        return float('inf')
+
+
 def source_mtimes():
     out = []
     for s in stores():
         p = X('~/.claude.json') if s.startswith('claude.json:') else X(s)
         if os.path.exists(p):
-            out.append(os.path.getmtime(p))
+            out.append(mtime(p))
     return out
 
 
 def gate(dry):
     unlistable = []  # a directory the walk can't list may hold new records: always run, so scrub_files reports it
-    newest = max((os.path.getmtime(os.path.join(dp, f)) for dp, _, fs in os.walk(ROOT, onerror=unlistable.append) for f in fs),
+    newest = max((mtime(os.path.join(dp, f)) for dp, _, fs in os.walk(ROOT, onerror=unlistable.append) for f in fs),
                  default=0)
     newest = max([newest] + source_mtimes())
     try:
@@ -151,6 +162,9 @@ def gate(dry):
         last = 0  # first run
     except (OSError, ValueError, RecursionError, AttributeError) as e:
         print(f'[mem-redact v1] state file unreadable ({type(e).__name__}); running a full pass', file=sys.stderr)
+        last = 0
+    if isinstance(last, bool) or not isinstance(last, (int, float)):
+        print(f'[mem-redact v1] state clean_at is not a number ({type(last).__name__}); running a full pass', file=sys.stderr)
         last = 0
     return dry or bool(unlistable) or newest > last
 

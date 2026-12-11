@@ -203,6 +203,24 @@ class MemRedact(unittest.TestCase):
         self.assertNotIn("skipped", r.stderr)
         self.assertIn("clean_at", json.loads((tmp / "state.json").read_text()))
 
+    def test_non_numeric_watermark_runs_a_full_pass(self):
+        tmp, root, cfg, secret = self.setup_store()
+        (tmp / "state.json").write_text(json.dumps({"clean_at": None}))
+        r = run("mem_redact_v1.py", "", {"MEM_REDACT_SETTINGS": str(cfg)})
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("clean_at is not a number (NoneType)", r.stderr)
+        self.assertEqual(sqlite3.connect(root / "claude-mem.db").execute("select a from obs").fetchone()[0], "x [REDACTED] y")
+
+    def test_file_rotated_mid_gate_counts_as_unchanged(self):
+        import importlib.util
+        from unittest import mock
+        tmp, root, cfg, secret = self.setup_store()
+        with mock.patch.dict(os.environ, {"MEM_REDACT_SETTINGS": str(cfg)}):
+            spec = importlib.util.spec_from_file_location("mem_redact_v1", HERE / "mem_redact_v1.py")
+            m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+        self.assertEqual(m.mtime(str(root / "rotated-away.log")), 0)
+        self.assertGreater(m.mtime(str(root / "claude-mem.db")), 0)
+        self.assertTrue(m.gate(False))   # never ran: state absent, so it runs, without raising on a vanished file
+
     def test_corrupt_state_runs_a_full_pass(self):
         tmp, root, cfg, secret = self.setup_store()
         (tmp / "state.json").write_text("[1, 2]")   # valid JSON, wrong shape
