@@ -25,7 +25,7 @@ def log(msg):
 def main():
     try:
         data = json.load(sys.stdin)
-    except ValueError as e:  # not JSON: never block a turn on hook input we can't read
+    except (ValueError, RecursionError) as e:  # not JSON or nested too deep: never block a turn on input we can't read
         print(f"tab_guard_v1: malformed hook input ({type(e).__name__}), not checked", file=sys.stderr)
         return
     if not isinstance(data, dict):
@@ -45,7 +45,7 @@ def main():
                 continue
             try:
                 content = json.loads(line).get("message", {}).get("content", [])
-            except (ValueError, AttributeError):  # a torn or non-object transcript line: skip it, counted below
+            except (ValueError, RecursionError, AttributeError):  # torn, too deep or non-object line: skip it, counted below
                 malformed += 1
                 continue
             if not isinstance(content, list):

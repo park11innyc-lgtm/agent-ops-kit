@@ -26,7 +26,7 @@ def gh_json(args):
             print("wip: gh %s exited %d" % (" ".join(args[:2]), r.returncode), file=sys.stderr)
             return None
         return json.loads(r.stdout) if r.stdout.strip() else None
-    except (OSError, subprocess.SubprocessError, ValueError) as e:
+    except (OSError, subprocess.SubprocessError, ValueError, RecursionError) as e:
         # gh missing, timed out, or printed non-JSON: an unreadable repo is reported UNKNOWN, never a block
         print("wip: gh %s failed: %s" % (" ".join(args[:2]), type(e).__name__), file=sys.stderr)
         return None
@@ -78,7 +78,7 @@ def board(S, gh=gh_json, now=None):
             return b
     except FileNotFoundError:
         pass  # no snapshot yet
-    except (OSError, ValueError, KeyError, TypeError) as e:
+    except (OSError, ValueError, RecursionError, KeyError, TypeError) as e:
         print("wip: snapshot unreadable (%s), re-collecting" % type(e).__name__, file=sys.stderr)
     return collect(S, gh, now)
 

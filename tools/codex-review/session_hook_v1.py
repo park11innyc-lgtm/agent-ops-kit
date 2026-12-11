@@ -11,7 +11,7 @@ from pathlib import Path
 
 try:
     cwd = json.load(sys.stdin).get("cwd") or os.getcwd()
-except (ValueError, AttributeError):  # no or malformed hook input: fall back to the process cwd
+except (ValueError, RecursionError, AttributeError):  # no or malformed hook input: fall back to the process cwd
     cwd = os.getcwd()
 try:
     here = Path(__file__).resolve().parent
@@ -33,6 +33,7 @@ try:
     if out:
         print(out)
 except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError, subprocess.SubprocessError) as e:
+    # RuntimeError includes RecursionError (settings nested too deep) and the non-zero status raised above
     # the status text is not relayed (it can hold a traceback); the reason names the failure without its content
     why = str(e) if isinstance(e, RuntimeError) else type(e).__name__
     print(f"[codex] review status unavailable ({why}); findings may be open. Run: python3 "

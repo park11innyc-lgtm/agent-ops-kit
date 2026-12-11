@@ -105,19 +105,22 @@ def secret_values(listing=None, skipped=None):
                 from_json(srv.get('env', {}), vals)
                 for a in srv.get('args', []):
                     vals.update(URI_PW.findall(a))
-            elif not os.path.exists(X(s)):
-                continue
-            elif s.endswith('.md'):
-                from_md(X(s), vals)
-            elif s.endswith('.json'):
-                from_json(json.load(open(X(s))), vals)
-            elif s.endswith('token'):
-                # bare single-value token file (e.g. .board-token): the whole file is the secret
-                vals.add(open(X(s), encoding='utf-8', errors='replace').read().strip())
             else:
-                from_env(X(s), vals)
-        except (OSError, ValueError, AttributeError, TypeError) as e:
-            # unreadable file, bad JSON/encoding, or an unexpected shape: skip this store, say which (never a value)
+                os.stat(X(s))  # absent -> FileNotFoundError (optional store); no access -> another OSError (skipped)
+                if s.endswith('.md'):
+                    from_md(X(s), vals)
+                elif s.endswith('.json'):
+                    from_json(json.load(open(X(s))), vals)
+                elif s.endswith('token'):
+                    # bare single-value token file (e.g. .board-token): the whole file is the secret
+                    vals.add(open(X(s), encoding='utf-8', errors='replace').read().strip())
+                else:
+                    from_env(X(s), vals)
+        except FileNotFoundError:
+            continue  # a listed store that is not present on this machine (optional by design)
+        except (OSError, ValueError, RecursionError, AttributeError, TypeError) as e:
+            # unreadable or untraversable file, bad JSON/encoding, nesting too deep, or an unexpected shape:
+            # skip this store, say which (never a value), and keep the pass from being marked clean
             print(f'[mem-redact v1] store {s} skipped: {type(e).__name__}', file=sys.stderr)
             if skipped is not None:
                 skipped.append(s)
@@ -146,7 +149,7 @@ def gate(dry):
             last = json.load(fh).get('clean_at', 0)
     except FileNotFoundError:
         last = 0  # first run
-    except (OSError, ValueError, AttributeError) as e:
+    except (OSError, ValueError, RecursionError, AttributeError) as e:
         print(f'[mem-redact v1] state file unreadable ({type(e).__name__}); running a full pass', file=sys.stderr)
         last = 0
     return dry or bool(unlistable) or newest > last

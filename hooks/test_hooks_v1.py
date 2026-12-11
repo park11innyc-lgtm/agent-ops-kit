@@ -100,10 +100,10 @@ class TabGuard(unittest.TestCase):
         self.assertEqual(r.stdout, "")
 
     def test_malformed_lines_skipped_and_logged(self):
-        r, log = self.run_lines(['{"torn": "tabs_create', '["tabs_create"]',
+        r, log = self.run_lines(['{"torn": "tabs_create', '["tabs_create"]', '{"tabs_create": ' + "[" * 200000,
                                  {"type": "tool_use", "name": "mcp__Claude_Browser__tabs_create", "input": {}}])
         self.assertEqual(json.loads(r.stdout)["decision"], "block")   # the good line still counts
-        self.assertIn("skipped 2 malformed transcript line(s)", log)
+        self.assertIn("skipped 3 malformed transcript line(s)", log)
 
     def test_malformed_input_passes_with_reason(self):
         for payload in ("not json", json.dumps([1])):
@@ -179,6 +179,29 @@ class MemRedact(unittest.TestCase):
         self.assertFalse((tmp / "state.json").exists())   # a skipped store means the pass is not clean: no watermark
         self.assertNotIn(secret, r.stderr + r.stdout)
         self.assertEqual(sqlite3.connect(root / "claude-mem.db").execute("select a from obs").fetchone()[0], "x [REDACTED] y")
+
+    def test_deep_or_untraversable_store_skipped_not_fatal(self):
+        tmp, root, cfg, secret = self.setup_store(["deep.json", "locked/inner.env"])
+        (tmp / "deep.json").write_text("[" * 200000)                       # nested past the parser's limit
+        (tmp / "locked").mkdir(); (tmp / "locked" / "inner.env").write_text("K=v\n")
+        if os.geteuid() != 0:
+            (tmp / "locked").chmod(0)                                      # exists, but can't be reached
+        try:
+            r = run("mem_redact_v1.py", "", {"MEM_REDACT_SETTINGS": str(cfg)})
+        finally:
+            (tmp / "locked").chmod(0o700)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("deep.json skipped: RecursionError", r.stderr)
+        if os.geteuid() != 0:
+            self.assertIn("inner.env skipped: PermissionError", r.stderr)
+        self.assertEqual(sqlite3.connect(root / "claude-mem.db").execute("select a from obs").fetchone()[0], "x [REDACTED] y")
+        self.assertFalse((tmp / "state.json").exists())
+
+    def test_absent_store_is_optional(self):
+        tmp, root, cfg, secret = self.setup_store(["not-on-this-machine.env"])
+        r = run("mem_redact_v1.py", "", {"MEM_REDACT_SETTINGS": str(cfg)})
+        self.assertNotIn("skipped", r.stderr)
+        self.assertIn("clean_at", json.loads((tmp / "state.json").read_text()))
 
     def test_corrupt_state_runs_a_full_pass(self):
         tmp, root, cfg, secret = self.setup_store()
