@@ -96,8 +96,23 @@ class T(unittest.TestCase):
         sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
         with open(repo / ".git" / "packed-refs", "ab") as fh:   # packed refs carry raw bytes the filesystem may refuse
             fh.write(sha.encode() + b" refs/heads/old-\xff\xfe\n")
+        s = json.loads(self.cfg.read_text()); s["stale_branch_days"] = -1; self.cfg.write_text(json.dumps(s))
         r = self.scan("p", "--stdout")
         self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("Local branches already merged", r.stdout)
+        self.assertIn("old-\\xff\\xfe", r.stdout)                # rendered escaped, not mangled or dropped
+
+    def test_undecodable_names_stay_distinct(self):
+        # two branch names that differ only in an undecodable byte vs U+FFFD must never be conflated
+        a = b"x-\xff".decode("utf-8", "surrogateescape"); b = "x-\ufffd"
+        self.assertNotEqual(a, b)
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("maid", HERE / "maid_scan_v1.py")
+        old = os.environ.get("MAID_SETTINGS"); os.environ["MAID_SETTINGS"] = str(self.cfg)
+        try:
+            m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+        finally:
+            os.environ.pop("MAID_SETTINGS") if old is None else os.environ.__setitem__("MAID_SETTINGS", old)
+        self.assertEqual(m.shown(a), "x-\\xff"); self.assertEqual(m.shown(b), b)
 
     def test_git_missing_is_reported_not_clean(self):
         repo = self.tmp / "proj"; (repo / ".git").mkdir()
