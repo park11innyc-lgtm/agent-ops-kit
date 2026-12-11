@@ -18,7 +18,7 @@
     </style>
   </defs>
   <rect width="960" height="600" fill="#fcfcfc"/>
-  <text x="480" y="32" text-anchor="middle" class="h" font-size="17">One operator, many agents: where the rules live and what every change must pass</text>
+  <text x="480" y="32" text-anchor="middle" class="h" font-size="17">One operator, many agents: where the rules live and the gates on the way to ship</text>
 
   <!-- global rules -->
   <rect class="box rules" x="330" y="52" width="300" height="62"/>
@@ -88,6 +88,7 @@
   <!-- secrets side -->
   <rect class="box sec" x="70" y="512" width="820" height="62"/>
   <text x="90" y="536" class="h">Secrets side</text>
-  <text x="90" y="556" class="s">Paste box: hidden dialog → stdin → Keychain (never argv, terminal or chat) · Redactor on every Stop over registered stores · Log-fetch guard on the CLI</text>
+  <text x="210" y="536" class="s">Paste box: hidden dialog → stdin → Keychain (never argv, terminal or chat)</text>
+  <text x="210" y="556" class="s">Redactor on every turn end over registered stores · Log-fetch guard on the CLI</text>
   <path class="ln dash" d="M480,482 L480,510"/>
 </svg>
