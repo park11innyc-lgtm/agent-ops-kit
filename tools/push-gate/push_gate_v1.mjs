@@ -80,8 +80,21 @@ export function joinedKeyHits(lines, C, opts) {
   return hits;
 }
 
+// A git failure (bad revision, not a repo, git missing, buffer overrun). It carries only the exit status or error code:
+// git's stderr can echo a ref or path, and the gate never prints those.
+export class GitError extends Error {
+  constructor(cause) {
+    super(`git failed (${cause?.status != null ? `exit ${cause.status}` : cause?.code || "unknown"})`);
+    this.name = "GitError";
+  }
+}
+
 function git(args, cwd) {
-  return execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+  try {
+    return execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+  } catch (e) {
+    throw new GitError(e);
+  }
 }
 
 function exempt(path, S) {
@@ -119,8 +132,9 @@ export function gate(oldSha, newSha, { ref = "", base, cwd = process.cwd(), S = 
     const from = ZERO.test(oldSha) ? (base || S.default_base) : oldSha;
     const range = from ? [`${from}..${newSha}`] : [newSha];
     commits = git(["rev-list", "--reverse", ...range], cwd).split("\n").filter(Boolean);
-  } catch {
-    log("REFUSED: git could not read the range"); return 2;
+  } catch (e) {
+    if (!(e instanceof GitError)) throw e; // a bug in the gate is a crash (never exit 2 or 3), so CI never deletes on it
+    log(`REFUSED: git could not read the range: ${e.message}`); return 2;
   }
   if (commits.length > (S.max_commits ?? 5000)) { log(`REFUSED: ${commits.length} commits is over max_commits`); return 2; }
   const found = [];
@@ -142,8 +156,9 @@ export function gate(oldSha, newSha, { ref = "", base, cwd = process.cwd(), S = 
         lines.forEach((l) => add("content", c, scanText(l, C, opts)));
         add("content", c, joinedKeyHits(lines, C, opts));
       }
-    } catch {
-      log(`REFUSED: git could not read commit ${c.slice(0, 7)}`); return 2;
+    } catch (e) {
+      if (!(e instanceof GitError)) throw e;
+      log(`REFUSED: git could not read commit ${c.slice(0, 7)}: ${e.message}`); return 2;
     }
   }
   const seen = new Set();

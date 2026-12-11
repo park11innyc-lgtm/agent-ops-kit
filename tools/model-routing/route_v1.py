@@ -4,7 +4,7 @@ route_v1.py "<task>" [--kind K] [--files F ...] [--run] [--out FILE]
 Prints the decision as one JSON line. Lanes, keywords, prices and ceilings live in settings_v1.json (or ROUTE_SETTINGS).
 Lane "plan" means: do it in the current agent session, no API call. Keys come from the macOS Keychain, never
 argv/env, never printed; store them with tools/key-entry/paste_to_keychain_v1.py. Stdlib only."""
-import argparse, fcntl, json, os, re, subprocess, sys, urllib.request, urllib.error
+import argparse, fcntl, http.client, json, os, re, subprocess, sys, urllib.request, urllib.error
 from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -32,8 +32,8 @@ def http_post(url, headers, body, timeout):
     except urllib.error.HTTPError as e:
         try:
             return e.code, json.loads(e.read(65536))
-        except Exception:
-            return e.code, {}
+        except (OSError, ValueError, RecursionError, http.client.HTTPException):
+            return e.code, {}  # an error body that is cut off, not JSON or nested too deep: the status code alone decides
 
 
 def pii_hits(text, cfg):
@@ -120,6 +120,10 @@ def call_lane(lane, model, prompt, cfg, key, post=http_post):
 
 
 _LOCKS = []
+# failures of a lane call that are handled: network and timeouts (OSError covers URLError, socket timeouts and resets),
+# a cut-off response (HTTPException), a body that is not JSON (ValueError) or nested too deep to parse (RecursionError),
+# and a JSON body of an unexpected shape
+CALL_ERRORS = (OSError, http.client.HTTPException, ValueError, RecursionError, KeyError, IndexError, TypeError, AttributeError)
 
 
 def main(*args, **kw):
@@ -157,17 +161,25 @@ def _main(argv=None, cfg=None, keyfn=keychain_get, post=http_post, now=None, out
         if not key:
             d.update(refused=True, reason="no key in Keychain for service %s (store it with tools/key-entry/paste_to_keychain_v1.py)" % lc["keychain_service"])
             print(json.dumps(d), file=out); return 3
+        def book(st, tin, tout, usd):
+            rec = {"at": (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ"), "lane": d["lane"], "model": d["model"],
+                   "in": tin, "out": tout, "usd": usd, "status": st}
+            os.makedirs(os.path.dirname(ledger), exist_ok=True)
+            with open(ledger, "a") as fh:
+                fh.write(json.dumps(rec) + "\n")
+
         try:
             st, txt, tin, tout = call_lane(d["lane"], d["model"], text, cfg, key, post)
             usd = cost(lc, d["model"], tin, tout) if st == 200 else 0
-        except Exception as e:
-            # timeout, reset or undecodable body: the provider may still bill it, so book the worst case against the ceiling
+        except CALL_ERRORS as e:
+            # timeout, reset, cut-off or undecodable body, unexpected response shape: the provider may still bill it,
+            # so book the worst case against the ceiling and report the error type
             st, txt, tin, tout, usd = "error:" + type(e).__name__, "", None, None, worst
-        rec = {"at": (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ"), "lane": d["lane"], "model": d["model"],
-               "in": tin, "out": tout, "usd": usd, "status": st}
-        os.makedirs(os.path.dirname(ledger), exist_ok=True)
-        with open(ledger, "a") as fh:
-            fh.write(json.dumps(rec) + "\n")
+        except BaseException as e:
+            # anything else (a bug, Ctrl-C) may also come after the request went out: book the worst case, then re-raise
+            book("error:" + type(e).__name__, None, None, worst)
+            raise
+        book(st, tin, tout, usd)
         d.update(status=st, tokens_in=tin, tokens_out=tout, usd=usd)
         if st != 200:
             print(json.dumps(d), file=out); return 1

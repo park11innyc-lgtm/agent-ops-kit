@@ -22,8 +22,13 @@ def load_settings():
 def gh_json(args):
     try:
         r = subprocess.run(["gh"] + args, capture_output=True, text=True, timeout=60)
-        return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else None
-    except Exception:
+        if r.returncode != 0:
+            print("wip: gh %s exited %d" % (" ".join(args[:2]), r.returncode), file=sys.stderr)
+            return None
+        return json.loads(r.stdout) if r.stdout.strip() else None
+    except (OSError, subprocess.SubprocessError, ValueError, RecursionError) as e:
+        # gh missing, timed out, or printed non-JSON: an unreadable repo is reported UNKNOWN, never a block
+        print("wip: gh %s failed: %s" % (" ".join(args[:2]), type(e).__name__), file=sys.stderr)
         return None
 
 
@@ -67,11 +72,14 @@ def collect(S, gh=gh_json, now=None):
 def board(S, gh=gh_json, now=None):
     """the snapshot if younger than stale_after_min, else a fresh collect"""
     try:
-        b = json.load(open(Path(os.path.expanduser(S["state_dir"])) / "board.json"))
+        with open(Path(os.path.expanduser(S["state_dir"])) / "board.json") as fh:
+            b = json.load(fh)
         if (now or time.time()) - b["generated"] < S["stale_after_min"] * 60:
             return b
-    except Exception:
-        pass
+    except FileNotFoundError:
+        pass  # no snapshot yet
+    except (OSError, ValueError, RecursionError, KeyError, TypeError) as e:
+        print("wip: snapshot unreadable (%s), re-collecting" % type(e).__name__, file=sys.stderr)
     return collect(S, gh, now)
 
 

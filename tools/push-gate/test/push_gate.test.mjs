@@ -128,3 +128,23 @@ test("refusals: no terms file, bad sha, option-looking base", () => {
   assert.equal(gate(ZERO, sha, { cwd: r.dir, S: S2, base: "--output=/tmp/x", log: () => {} }), 2);
   if (saved !== undefined) process.env.PUSH_GATE_TERMS_FILE = saved;
 });
+
+test("a git failure is refused (exit 2) with only its exit status, never a ref or path", () => {
+  const r = repo();
+  r.commit({ "a.txt": "x\n" });
+  const missing = "e".repeat(40);
+  const { rc, out } = run(r, missing, { opts: { cwd: r.dir } });
+  assert.equal(rc, 2);
+  assert.match(out, /REFUSED: git could not read the range: git failed \(exit \d+\)/);
+  assert.ok(!out.includes(missing) && !out.includes(r.dir));
+  const lines = [];
+  const S = { ...loadSettings(), terms_file: r.terms };
+  assert.equal(gate(r.base, missing, { cwd: join(r.dir, "..", "no-such-dir-" + Date.now()), S, log: (l) => lines.push(l) }), 2);
+});
+
+test("a bug in the gate crashes instead of posing as a git refusal or a block", () => {
+  const r = repo();
+  const sha = r.commit({ "a.txt": "x\n" });
+  // key_exempt_dirs of the wrong type makes the gate itself throw while scanning a commit
+  assert.throws(() => run(r, sha, { key_exempt_dirs: 5 }), TypeError);
+});

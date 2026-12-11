@@ -32,9 +32,19 @@ CAP = S["max_items_per_section"]
 
 def git(repo, *args):
     try:
-        return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, timeout=60).stdout
-    except Exception:
+        # surrogateescape: a ref name with non-UTF-8 bytes never aborts the scan and stays distinct from every other
+        # name in comparisons; shown() escapes it only when the report is rendered
+        return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, errors="surrogateescape",
+                              timeout=60).stdout
+    except (OSError, subprocess.SubprocessError) as e:
+        # git missing or timed out: the git section reads as empty, and stderr says why (couldn't read, not 'clean')
+        print(f"maid: git {args[0] if args else ''} in {repo} failed: {type(e).__name__}", file=sys.stderr)
         return ""
+
+
+def shown(s):
+    """git-derived text for the report: undecodable bytes (kept as surrogates for exact comparison) become \\xNN"""
+    return s.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
 
 
 def walk(root):
@@ -83,14 +93,14 @@ def git_section(repo):
         name, _, d = line.partition("|")
         try:
             if dt.datetime.strptime(d, "%Y-%m-%d").date() < cutoff and name not in merged:
-                old.append(f"{name} (last commit {d})")
+                old.append(f"{shown(name)} (last commit {d})")
         except ValueError:
             pass
     mb = sorted(b for b in merged if b not in ("main", "master", head.split("/")[-1]))
     out.append(f"- Worktrees besides main checkout: **{len(wts)}** ({sum(1 for w in wts if w[2])} merged or prunable)")
     for p, b, t in [w for w in wts if w[2]][:CAP]:
-        out.append(f"  - `{p}` on `{b}` [{t}]")
-    out.append(f"- Local branches already merged into `{head}`: **{len(mb)}** (safe-delete candidates: `git branch -d`)")
+        out.append(f"  - `{shown(p)}` on `{shown(b)}` [{t}]")
+    out.append(f"- Local branches already merged into `{shown(head)}`: **{len(mb)}** (safe-delete candidates: `git branch -d`)")
     out.append(f"- Unmerged branches with no commit in {S['stale_branch_days']}d: **{len(old)}**")
     for o in old[:CAP]:
         out.append(f"  - {o}")

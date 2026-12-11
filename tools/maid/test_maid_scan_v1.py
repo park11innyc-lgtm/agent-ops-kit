@@ -46,5 +46,80 @@ class T(unittest.TestCase):
         self.assertIn("Skipped project", self.scan("dead", "--stdout").stdout)
 
 
+    # --- audit deferred gaps: the unpinned vulture fetch (since fixed) and maid's walk + git argv as its own unit ---
+
+    def fakebin(self, *names):
+        b = self.tmp / "bin"; b.mkdir(exist_ok=True)
+        for n in names:
+            (b / n).write_text("#!/bin/sh\ntouch %s\n" % (self.tmp / ("RAN-" + n))); (b / n).chmod(0o755)
+        return str(b)
+
+    def test_deep_never_fetches_vulture(self):
+        path = self.fakebin("uvx", "pipx", "pip", "pip3")   # a fetcher on PATH must still never be run
+        r = subprocess.run([sys.executable, "-I", str(HERE / "maid_scan_v1.py"), "p", "--stdout", "--deep"], capture_output=True,
+                           text=True, env={**os.environ, "MAID_SETTINGS": str(self.cfg), "PATH": path + ":/usr/bin:/bin"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("vulture skipped: not installed", r.stdout)
+        self.assertEqual(sorted(p.name for p in self.tmp.glob("RAN-*")), [])
+
+    def test_walk_skips_symlinks_and_nested_repos(self):
+        outside = self.tmp / "outside"; outside.mkdir(); (outside / "secret.bak").write_text("x")
+        (self.tmp / "proj" / "link").symlink_to(outside)                  # a symlinked dir pointing out of the target
+        (self.tmp / "proj" / "file.bak").symlink_to(outside / "secret.bak")  # a symlinked file
+        nested = self.tmp / "proj" / "vendor"; (nested / ".git").mkdir(parents=True); (nested / "old.bak").write_text("x")
+        r = self.scan("p", "--stdout")
+        self.assertIn("Backup files (.bak/.orig/~): **1**", r.stdout)   # only proj/app.py.bak
+        self.assertNotIn("secret.bak", r.stdout); self.assertNotIn("old.bak", r.stdout)
+
+    def git(self, repo, *a):
+        mail = "@".join(["t", "example.invalid"])
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t",
+               "GIT_AUTHOR_EMAIL": mail, "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": mail}
+        subprocess.run(["git", "-C", str(repo), *a], env=env, check=True, capture_output=True)
+
+    def test_git_section_with_odd_path_and_branch_names(self):
+        repo = self.tmp / "-odd dir; echo hi"                           # spaces, a leading dash and shell syntax in the name
+        repo.mkdir(); (repo / "a.py").write_text("x = 1\n")
+        self.git(repo, "init", "-q", "-b", "main"); self.git(repo, "add", "."); self.git(repo, "commit", "-qm", "init")
+        self.git(repo, "branch", "done-$(id)")                           # merged into main, shell syntax in the name
+        self.git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+        s = json.loads(self.cfg.read_text()); s["targets"] = {"p": [str(repo)]}; self.cfg.write_text(json.dumps(s))
+        r = self.scan("p", "--stdout")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Local branches already merged into `origin/main`: **1**", r.stdout)  # done-$(id), read as a name
+        self.assertNotIn("uid=", r.stdout + r.stderr)
+
+    def test_non_utf8_branch_name_does_not_abort(self):
+        repo = self.tmp / "proj"
+        self.git(repo, "init", "-q", "-b", "main"); self.git(repo, "add", "."); self.git(repo, "commit", "-qm", "init")
+        sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        with open(repo / ".git" / "packed-refs", "ab") as fh:   # packed refs carry raw bytes the filesystem may refuse
+            fh.write(sha.encode() + b" refs/heads/old-\xff\xfe\n")
+        s = json.loads(self.cfg.read_text()); s["stale_branch_days"] = -1; self.cfg.write_text(json.dumps(s))
+        r = self.scan("p", "--stdout")
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("Local branches already merged", r.stdout)
+        self.assertIn("old-\\xff\\xfe", r.stdout)                # rendered escaped, not mangled or dropped
+
+    def test_undecodable_names_stay_distinct(self):
+        # two branch names that differ only in an undecodable byte vs U+FFFD must never be conflated
+        a = b"x-\xff".decode("utf-8", "surrogateescape"); b = "x-\ufffd"
+        self.assertNotEqual(a, b)
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("maid", HERE / "maid_scan_v1.py")
+        old = os.environ.get("MAID_SETTINGS"); os.environ["MAID_SETTINGS"] = str(self.cfg)
+        try:
+            m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+        finally:
+            os.environ.pop("MAID_SETTINGS") if old is None else os.environ.__setitem__("MAID_SETTINGS", old)
+        self.assertEqual(m.shown(a), "x-\\xff"); self.assertEqual(m.shown(b), b)
+
+    def test_git_missing_is_reported_not_clean(self):
+        repo = self.tmp / "proj"; (repo / ".git").mkdir()
+        r = subprocess.run([sys.executable, "-I", str(HERE / "maid_scan_v1.py"), "p", "--stdout"], capture_output=True, text=True,
+                           env={**os.environ, "MAID_SETTINGS": str(self.cfg), "PATH": self.fakebin()})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("maid: git symbolic-ref", r.stderr); self.assertIn("FileNotFoundError", r.stderr)
+
 if __name__ == "__main__":
     unittest.main()
