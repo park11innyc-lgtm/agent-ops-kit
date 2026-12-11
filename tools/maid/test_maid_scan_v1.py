@@ -90,6 +90,15 @@ class T(unittest.TestCase):
         self.assertIn("Local branches already merged into `origin/main`: **1**", r.stdout)  # done-$(id), read as a name
         self.assertNotIn("uid=", r.stdout + r.stderr)
 
+    def test_non_utf8_branch_name_does_not_abort(self):
+        repo = self.tmp / "proj"
+        self.git(repo, "init", "-q", "-b", "main"); self.git(repo, "add", "."); self.git(repo, "commit", "-qm", "init")
+        sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        with open(repo / ".git" / "packed-refs", "ab") as fh:   # packed refs carry raw bytes the filesystem may refuse
+            fh.write(sha.encode() + b" refs/heads/old-\xff\xfe\n")
+        r = self.scan("p", "--stdout")
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("Local branches already merged", r.stdout)
+
     def test_git_missing_is_reported_not_clean(self):
         repo = self.tmp / "proj"; (repo / ".git").mkdir()
         r = subprocess.run([sys.executable, "-I", str(HERE / "maid_scan_v1.py"), "p", "--stdout"], capture_output=True, text=True,

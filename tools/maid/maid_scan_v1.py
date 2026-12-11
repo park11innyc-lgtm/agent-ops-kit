@@ -32,7 +32,8 @@ CAP = S["max_items_per_section"]
 
 def git(repo, *args):
     try:
-        return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, timeout=60).stdout
+        # errors="replace": a ref name with non-UTF-8 bytes is reported mangled, never aborts the scan
+        return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, errors="replace", timeout=60).stdout
     except (OSError, subprocess.SubprocessError) as e:
         # git missing or timed out: the git section reads as empty, and stderr says why (couldn't read, not 'clean')
         print(f"maid: git {args[0] if args else ''} in {repo} failed: {type(e).__name__}", file=sys.stderr)
