@@ -137,7 +137,9 @@ def source_mtimes():
 
 
 def gate(dry):
-    newest = max((os.path.getmtime(os.path.join(dp, f)) for dp, _, fs in os.walk(ROOT) for f in fs), default=0)
+    unlistable = []  # a directory the walk can't list may hold new records: always run, so scrub_files reports it
+    newest = max((os.path.getmtime(os.path.join(dp, f)) for dp, _, fs in os.walk(ROOT, onerror=unlistable.append) for f in fs),
+                 default=0)
     newest = max([newest] + source_mtimes())
     try:
         with open(STATE) as fh:
@@ -147,7 +149,7 @@ def gate(dry):
     except (OSError, ValueError, AttributeError) as e:
         print(f'[mem-redact v1] state file unreadable ({type(e).__name__}); running a full pass', file=sys.stderr)
         last = 0
-    return dry or newest > last
+    return dry or bool(unlistable) or newest > last
 
 
 def q(name):

@@ -32,8 +32,8 @@ def http_post(url, headers, body, timeout):
     except urllib.error.HTTPError as e:
         try:
             return e.code, json.loads(e.read(65536))
-        except (OSError, ValueError, http.client.HTTPException):
-            return e.code, {}  # an error body that is cut off or not JSON: the status code alone decides
+        except (OSError, ValueError, RecursionError, http.client.HTTPException):
+            return e.code, {}  # an error body that is cut off, not JSON or nested too deep: the status code alone decides
 
 
 def pii_hits(text, cfg):
@@ -121,8 +121,9 @@ def call_lane(lane, model, prompt, cfg, key, post=http_post):
 
 _LOCKS = []
 # failures of a lane call that are handled: network and timeouts (OSError covers URLError, socket timeouts and resets),
-# a cut-off response (HTTPException), a body that is not JSON (ValueError), and a JSON body of an unexpected shape
-CALL_ERRORS = (OSError, http.client.HTTPException, ValueError, KeyError, IndexError, TypeError, AttributeError)
+# a cut-off response (HTTPException), a body that is not JSON (ValueError) or nested too deep to parse (RecursionError),
+# and a JSON body of an unexpected shape
+CALL_ERRORS = (OSError, http.client.HTTPException, ValueError, RecursionError, KeyError, IndexError, TypeError, AttributeError)
 
 
 def main(*args, **kw):

@@ -107,6 +107,15 @@ class T(unittest.TestCase):
         err = urllib.error.HTTPError("https://x.invalid", 502, "bad", {}, Body())
         with unittest.mock.patch.object(R.urllib.request, "urlopen", side_effect=err):
             self.assertEqual(R.http_post("https://x.invalid", {}, {}, 1), (502, {}))
+        Body.read = lambda self, n=-1: b"[" * 200000            # nested too deep for json.loads: still just a 502
+        err = urllib.error.HTTPError("https://x.invalid", 502, "bad", {}, Body())
+        with unittest.mock.patch.object(R.urllib.request, "urlopen", side_effect=err):
+            self.assertEqual(R.http_post("https://x.invalid", {}, {}, 1), (502, {}))
+        # and a 502 reached through the router books zero spend and returns the JSON decision
+        self.post = lambda *a, **k: (502, {})
+        rc, o = self.run_r(["x", "--kind", "draft", "--run"])
+        self.assertEqual(rc, 1); self.assertEqual(json.loads(o)["status"], 502)
+        self.assertEqual(json.loads(open(self.ledger).read().splitlines()[-1])["usd"], 0)
 
 
 class ReviewFixes(unittest.TestCase):

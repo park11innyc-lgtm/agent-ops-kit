@@ -209,6 +209,14 @@ class MemRedact(unittest.TestCase):
             sub.chmod(0o700)
         self.assertIn("unreadable files not checked: transcripts", r.stderr)
         self.assertFalse((tmp / "state.json").exists())
+        # even when every listable file looks older than the last clean pass, the unlistable dir forces a run
+        (tmp / "state.json").write_text(json.dumps({"clean_at": 4e9}))
+        sub.chmod(0)
+        try:
+            r = run("mem_redact_v1.py", "", {"MEM_REDACT_SETTINGS": str(cfg)})
+        finally:
+            sub.chmod(0o700)
+        self.assertIn("unreadable files not checked: transcripts", r.stderr)
 
     def test_short_keyed_password_scrubbed(self):
         tmp = Path(tempfile.mkdtemp())
