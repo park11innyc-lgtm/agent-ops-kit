@@ -1,5 +1,12 @@
 # How the ideas became structure
 
+> **In short.** AI agents build most of the software behind a live business with staff (nearly 380,000 records); I build the checks that keep their work from being trusted before it's proven.
+> - Before limiting what AI agents cost, I measured it: 10 sessions out of nearly 4,000 used a third of everything.
+> - A second AI now reviews every piece the first one builds: 3,702 problems found and fixed so far.
+> - A test passed during a quiet moment and failed under real load; a second check 13 hours later caught it and it was rolled back.
+>
+> **Lesson:** a check that passed once proves little; every rule here starts from a real failure and reports what happened next.
+
 A live business with staff runs on systems that I design and that AI coding agents mostly build. I write the
 rules, the gates and the measurements; the agents write most of the code under them. Each rule below came from a
 failure, and each row carries the result that was measured.
