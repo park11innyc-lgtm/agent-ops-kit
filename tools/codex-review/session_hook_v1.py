@@ -2,8 +2,9 @@
 """SessionStart hook: tell the agent about open review findings for the current folder's project.
 
 Maps the session's cwd to a project through settings `projects` ({id: [folders]}, longest match wins).
-Prints one line, or nothing when there are no open findings. Never blocks a session start: an expected failure
-(bad hook input, unreadable settings, status call failed or timed out) prints its reason to stderr and exits 0.
+Prints one line, or nothing when there are no open findings. Never blocks a session start, and never looks clean
+when it could not check: a failed check (unreadable settings or ledger, status call failed or timed out) prints a
+one-line "status unavailable" notice with its reason instead, and exits 0.
 """
 import json, os, subprocess, sys
 from pathlib import Path
@@ -25,9 +26,15 @@ try:
     args = [sys.executable, str(here / "codex_review_v1.py"), "status", "--brief"]
     if proj:
         args += ["--project", proj]
-    out = subprocess.run(args, capture_output=True, text=True, timeout=10).stdout.strip()
+    r = subprocess.run(args, capture_output=True, text=True, timeout=10)
+    if r.returncode:
+        raise RuntimeError(f"status exited {r.returncode}")
+    out = r.stdout.strip()
     if out:
         print(out)
-except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as e:
-    print(f"codex-review session hook: skipped ({type(e).__name__})", file=sys.stderr)
+except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError, subprocess.SubprocessError) as e:
+    # the status text is not relayed (it can hold a traceback); the reason names the failure without its content
+    why = str(e) if isinstance(e, RuntimeError) else type(e).__name__
+    print(f"[codex] review status unavailable ({why}); findings may be open. Run: python3 "
+          f"{Path(__file__).resolve().parent / 'codex_review_v1.py'} status")
 sys.exit(0)

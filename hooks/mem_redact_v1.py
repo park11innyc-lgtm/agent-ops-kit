@@ -94,7 +94,8 @@ def from_json(obj, vals, key=''):
         from_kv(key, obj, vals)
 
 
-def secret_values(listing=None):
+def secret_values(listing=None, skipped=None):
+    """every secret value in the stores; a store that exists but can't be read is appended to `skipped`"""
     vals = set()
     for s in stores():
         before = len(vals)
@@ -118,6 +119,8 @@ def secret_values(listing=None):
         except (OSError, ValueError, AttributeError, TypeError) as e:
             # unreadable file, bad JSON/encoding, or an unexpected shape: skip this store, say which (never a value)
             print(f'[mem-redact v1] store {s} skipped: {type(e).__name__}', file=sys.stderr)
+            if skipped is not None:
+                skipped.append(s)
             continue
         if listing is not None:
             listing.append((s, len(vals) - before))
@@ -227,19 +230,23 @@ def main():
     if not os.path.exists(DB) or not gate(dry):
         return
     started = time.time()  # watermark: anything written after this is re-checked next run
-    vals = secret_values()
+    skipped = []
+    vals = secret_values(skipped=skipped)
     db_hits = scrub_db(vals, dry)
     file_hits, flagged, unreadable = scrub_files(vals, dry)
-    if not dry and not flagged and not unreadable:
+    # a skipped store or an unchecked file means this pass is not clean: no watermark, so the next run retries in full
+    if not dry and not flagged and not unreadable and not skipped:
         os.makedirs(os.path.dirname(STATE), exist_ok=True)
         json.dump({'clean_at': started, 'values_checked': len(vals), 'version': 1}, open(STATE, 'w'))
-    if db_hits or file_hits or dry or unreadable:
+    if db_hits or file_hits or dry or unreadable or skipped:
         verb = 'found' if dry else 'redacted'
         msg = f'[mem-redact v1] {verb} {db_hits} DB cells, {file_hits} file hits; {len(vals)} values checked'
         if flagged:
             msg += f'; binary files still holding secrets: {", ".join(flagged)}'
         if unreadable:
             msg += f'; unreadable files not checked: {", ".join(unreadable)}'
+        if skipped:
+            msg += f'; stores skipped (pass not marked clean): {", ".join(skipped)}'
         print(msg, file=sys.stderr)
 
 

@@ -209,9 +209,15 @@ class T(unittest.TestCase):
     def test_session_hook_never_blocks_and_says_why(self):
         h = self.run_tool(script=HERE / "session_hook_v1.py", stdin="not json")
         self.assertEqual(h.returncode, 0)
+        # a ledger the status call can't read must not look like "no open findings"
+        self.run_tool("review", str(self.tmp / "src"), "--unit", "u1", "--project", "p1")
+        (self.tmp / "reviews" / "ledger.json").write_text("{broken")
+        h = self.run_tool(script=HERE / "session_hook_v1.py", stdin=json.dumps({"cwd": str(self.tmp / "src")}))
+        self.assertEqual(h.returncode, 0); self.assertIn("review status unavailable (status exited 1)", h.stdout)
+        self.assertNotIn("Traceback", h.stdout)
         self.settings.write_text("{broken")
         h = self.run_tool(script=HERE / "session_hook_v1.py", stdin=json.dumps({"cwd": str(self.tmp)}))
-        self.assertEqual((h.returncode, h.stdout), (0, "")); self.assertIn("skipped (JSONDecodeError)", h.stderr)
+        self.assertEqual(h.returncode, 0); self.assertIn("review status unavailable (JSONDecodeError)", h.stdout)
 
     def test_backfill_skips_reviewed_and_missing_and_pauses_at_cap(self):
         # gap: backfill file handling. Units already in the ledger and units whose path is gone are skipped;
