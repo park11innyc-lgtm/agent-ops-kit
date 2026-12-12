@@ -1,0 +1,10 @@
+{
+  "name": "agent-ops-kit",
+  "version": "1.0.0",
+  "description": "Guardrail hooks for running AI coding agents: blocks GitHub CLI commands that can fetch Actions logs or tokens, and stops a turn from ending while browser tabs the agent opened are still open.",
+  "author": { "name": "park11innyc-lgtm", "url": "https://github.com/park11innyc-lgtm" },
+  "homepage": "https://github.com/park11innyc-lgtm/agent-ops-kit",
+  "repository": "https://github.com/park11innyc-lgtm/agent-ops-kit",
+  "license": "MIT",
+  "keywords": ["guardrails", "hooks", "security", "github", "browser"]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "agent-ops-kit",
+  "description": "Guardrail hooks for running AI coding agents with one human in the loop.",
+  "owner": {
+    "name": "park11innyc-lgtm",
+    "url": "https://github.com/park11innyc-lgtm"
+  },
+  "plugins": [
+    {
+      "name": "agent-ops-kit",
+      "source": "./",
+      "description": "Guardrail hooks for running AI coding agents."
+    }
+  ]
+}

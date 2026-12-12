@@ -7,6 +7,15 @@ poller that never stopped, a secret sitting in a memory database. Stdlib Python 
 Each tool reads a `settings_v1.json` next to it (or the file an env var names), so nothing is hardcoded.
 Runtime state defaults to `~/.agent-ops/`.
 
+## Install as a Claude Code plugin
+
+```
+/plugin install agent-ops-kit --marketplace park11innyc-lgtm/agent-ops-kit
+```
+
+The plugin turns on two hooks that need no setup: `gh_log_guard` (PreToolUse, Bash) and `tab_guard` (Stop). The other
+tools need your own settings, so copy them from this repo as described below.
+
 | Tool | What it does | Check: |
 |---|---|---|
 | [`templates/CLAUDE.md.template`](templates/CLAUDE.md.template) | An "agent operating system": one global instruction file for response style, approvals, judgment rules, secrets and memory, with per-project knowledge homes. | Check: a new session in any folder follows the same rules and names the project home it read. |
