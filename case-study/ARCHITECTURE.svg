@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13">
+  <title>Agent operating system: rules, project homes, session fleet, gates</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#555"/>
+    </marker>
+    <style>
+      .box{fill:#fff;stroke:#333;stroke-width:1.4;rx:8}
+      .rules{fill:#eef3fb;stroke:#2d5aa0}
+      .home{fill:#f3f7ee;stroke:#4a7a2a}
+      .fleet{fill:#fbf6ec;stroke:#a06a1d}
+      .gate{fill:#f9eeee;stroke:#a03030}
+      .sec{fill:#f1eef8;stroke:#5a3fa0}
+      .h{font-weight:600;font-size:14}
+      .s{fill:#444;font-size:12}
+      .ln{stroke:#555;stroke-width:1.3;fill:none;marker-end:url(#a)}
+      .dash{stroke-dasharray:5 4}
+    </style>
+  </defs>
+  <rect width="960" height="600" fill="#fcfcfc"/>
+  <text x="480" y="32" text-anchor="middle" class="h" font-size="17">One operator, many agents: where the rules live and the gates on the way to ship</text>
+
+  <!-- global rules -->
+  <rect class="box rules" x="330" y="52" width="300" height="62"/>
+  <text x="480" y="76" text-anchor="middle" class="h">Global rules file</text>
+  <text x="480" y="96" text-anchor="middle" class="s">same rules in every folder · key rules trace to ledger rows</text>
+
+  <!-- project homes -->
+  <g>
+    <rect class="box home" x="70" y="150" width="240" height="80"/>
+    <text x="190" y="175" text-anchor="middle" class="h">Project home A</text>
+    <text x="190" y="195" text-anchor="middle" class="s">knowledge file + one memory</text>
+    <text x="190" y="213" text-anchor="middle" class="s">member folders symlinked in</text>
+    <rect class="box home" x="360" y="150" width="240" height="80"/>
+    <text x="480" y="175" text-anchor="middle" class="h">Project home B</text>
+    <text x="480" y="195" text-anchor="middle" class="s">knowledge file + one memory</text>
+    <text x="480" y="213" text-anchor="middle" class="s">member folders symlinked in</text>
+    <rect class="box home" x="650" y="150" width="240" height="80"/>
+    <text x="770" y="175" text-anchor="middle" class="h">Project home C …</text>
+    <text x="770" y="195" text-anchor="middle" class="s">knowledge file + one memory</text>
+    <text x="770" y="213" text-anchor="middle" class="s">member folders symlinked in</text>
+  </g>
+  <path class="ln" d="M420,114 L190,148"/>
+  <path class="ln" d="M480,114 L480,148"/>
+  <path class="ln" d="M540,114 L770,148"/>
+
+  <!-- fleet -->
+  <rect class="box fleet" x="70" y="268" width="820" height="104"/>
+  <text x="480" y="292" text-anchor="middle" class="h">Session fleet (up to 21 agents in parallel)</text>
+  <rect class="box" x="92" y="306" width="240" height="50"/>
+  <text x="212" y="327" text-anchor="middle">One standing session per repo</text>
+  <text x="212" y="345" text-anchor="middle" class="s">WIP limit before spawning PR work</text>
+  <rect class="box" x="360" y="306" width="240" height="50"/>
+  <text x="480" y="327" text-anchor="middle">Return rail</text>
+  <text x="480" y="345" text-anchor="middle" class="s">RETURN TO · queued behind · no pollers</text>
+  <rect class="box" x="628" y="306" width="240" height="50"/>
+  <text x="748" y="327" text-anchor="middle">Model + effort router</text>
+  <text x="748" y="345" text-anchor="middle" class="s">per-task table, measured evidence</text>
+  <path class="ln" d="M190,230 L190,266"/>
+  <path class="ln" d="M480,230 L480,266"/>
+  <path class="ln" d="M770,230 L770,266"/>
+
+  <!-- gates -->
+  <text x="70" y="410" class="h">Gates on the path to ship:</text>
+  <g>
+    <rect class="box gate" x="70" y="422" width="140" height="60"/>
+    <text x="140" y="447" text-anchor="middle" class="h">WIP gate</text>
+    <text x="140" y="466" text-anchor="middle" class="s">over limit = exit 3</text>
+    <rect class="box gate" x="245" y="422" width="150" height="60"/>
+    <text x="320" y="447" text-anchor="middle" class="h">Cross-model review</text>
+    <text x="320" y="466" text-anchor="middle" class="s">once per unit + on change</text>
+    <rect class="box gate" x="430" y="422" width="140" height="60"/>
+    <text x="500" y="447" text-anchor="middle" class="h">Ship gate</text>
+    <text x="500" y="466" text-anchor="middle" class="s">head reviewed, no high</text>
+    <rect class="box gate" x="605" y="422" width="140" height="60"/>
+    <text x="675" y="447" text-anchor="middle" class="h">Push gate</text>
+    <text x="675" y="466" text-anchor="middle" class="s">terms + key formats</text>
+    <rect class="box gate" x="780" y="422" width="110" height="60"/>
+    <text x="835" y="447" text-anchor="middle" class="h">Archive gate</text>
+    <text x="835" y="466" text-anchor="middle" class="s">prints SAFE</text>
+  </g>
+  <path class="ln" d="M210,452 L243,452"/>
+  <path class="ln" d="M395,452 L428,452"/>
+  <path class="ln" d="M570,452 L603,452"/>
+  <path class="ln" d="M745,452 L778,452"/>
+  <path class="ln" d="M480,372 L480,404 L140,404 L140,420"/>
+
+  <!-- secrets side -->
+  <rect class="box sec" x="70" y="512" width="820" height="62"/>
+  <text x="90" y="536" class="h">Secrets side</text>
+  <text x="210" y="536" class="s">Paste box: hidden dialog → stdin → Keychain (never argv, terminal or chat)</text>
+  <text x="210" y="556" class="s">Redactor on every turn end over registered stores · Log-fetch guard on the CLI</text>
+  <path class="ln dash" d="M480,482 L480,510"/>
+</svg>
