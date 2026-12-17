@@ -220,30 +220,53 @@ def mask_in_place(fp, vals):
 
 def scrub_files(vals, dry):
     hits, flagged, unreadable = 0, [], []
+    seen, vanished_dirs = set(), set()
 
     def unlistable(err):  # os.walk skips a directory it can't list; record it so the pass is not marked clean
         unreadable.append(os.path.relpath(err.filename, ROOT) if err.filename else '?')
+
+    def scan(fp, last_try):
+        """scrub one file; returns False if it vanished (rotated or removed by a live writer mid-walk)"""
+        nonlocal hits
+        seen.add(fp)
+        try:
+            with open(fp, 'rb') as fh:
+                raw = fh.read()
+        except FileNotFoundError:
+            if last_try:
+                unreadable.append(os.path.relpath(fp, ROOT) + ' (vanished twice)')  # not clean: retry next run
+            return False
+        except OSError:
+            unreadable.append(os.path.relpath(fp, ROOT))  # not checked, so the pass is not clean
+            return True
+        n = sum(raw.count(v.encode()) for v in vals)
+        if n:
+            hits += n
+            if fp.endswith(TEXT_EXT) and not dry:
+                mask_in_place(fp, vals)
+            elif not fp.endswith(TEXT_EXT):
+                flagged.append(os.path.relpath(fp, ROOT))
+        return True
+
+    def wanted(f):
+        return f not in SKIP_FILES and not f.startswith('claude-mem.db')
+
     for dp, _, fs in os.walk(ROOT, onerror=unlistable):
         for f in fs:
+            if wanted(f) and not scan(os.path.join(dp, f), last_try=False):
+                vanished_dirs.add(dp)
+    # a file that vanished may have been renamed (keeping its old mtime) to a name the walk never listed:
+    # rescan those directories once for unseen files, so the pass never marks clean over a renamed log
+    for dp in vanished_dirs:
+        try:
+            names = os.listdir(dp)
+        except OSError:
+            unreadable.append(os.path.relpath(dp, ROOT) + ' (rescan failed)')
+            continue
+        for f in names:
             fp = os.path.join(dp, f)
-            if f in SKIP_FILES or f.startswith('claude-mem.db'):
-                continue
-            try:
-                with open(fp, 'rb') as fh:
-                    raw = fh.read()
-            except FileNotFoundError:
-                continue  # rotated or removed by a live writer mid-walk: nothing left to scrub
-            except OSError:
-                unreadable.append(os.path.relpath(fp, ROOT))  # not checked, so the pass is not clean
-                continue
-            n = sum(raw.count(v.encode()) for v in vals)
-            if not n:
-                continue
-            hits += n
-            if f.endswith(TEXT_EXT) and not dry:
-                mask_in_place(fp, vals)
-            elif not f.endswith(TEXT_EXT):
-                flagged.append(os.path.relpath(fp, ROOT))
+            if wanted(f) and fp not in seen and os.path.isfile(fp):
+                scan(fp, last_try=True)
     return hits, flagged, unreadable
 
 
