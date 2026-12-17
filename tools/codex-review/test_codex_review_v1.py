@@ -15,6 +15,15 @@ json.dump({"summary": "reviewed; token %s seen", "findings": [
 """ % (FAKE_KEY, FAKE_KEY)
 
 
+
+GIT_OVERRIDES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                 "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_CEILING_DIRECTORIES")
+
+
+def _no_git_overrides(env):
+    """fixture git never inherits a caller's repository overrides (a hook's GIT_DIR would aim commits at its repo)"""
+    return {k: v for k, v in env.items() if k not in GIT_OVERRIDES}
+
 class T(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -26,7 +35,7 @@ class T(unittest.TestCase):
         self.settings = self.tmp / "settings.json"
         self.settings.write_text(json.dumps(s))
         (self.tmp / "src").mkdir(); (self.tmp / "src" / "a.py").write_text("x = 1\n")
-        self.env = {**os.environ, "CODEX_REVIEW_SETTINGS": str(self.settings)}
+        self.env = {**_no_git_overrides(os.environ), "CODEX_REVIEW_SETTINGS": str(self.settings)}
 
     def run_tool(self, *args, script=TOOL, stdin=None):
         return subprocess.run([sys.executable, str(script), *args], capture_output=True, text=True,
@@ -74,7 +83,7 @@ class T(unittest.TestCase):
 
     def test_partial_review_does_not_suppress_full(self):
         src = self.tmp / "src"
-        genv = {**self.env, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "@".join(["t", "example.invalid"]),
+        genv = {**_no_git_overrides(self.env), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "@".join(["t", "example.invalid"]),
                 "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "@".join(["t", "example.invalid"])}
         for cmd in (["init", "-q"], ["add", "."], ["commit", "-qm", "init"]):
             subprocess.run(["git", "-C", str(src), *cmd], env=genv, check=True, capture_output=True)
@@ -115,7 +124,7 @@ class T(unittest.TestCase):
 
     def git_env(self):
         mail = "@".join(["t", "example.invalid"])
-        return {**self.env, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t",
+        return {**_no_git_overrides(self.env), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t",
                 "GIT_AUTHOR_EMAIL": mail, "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": mail}
 
     def git(self, *args, cwd=None):

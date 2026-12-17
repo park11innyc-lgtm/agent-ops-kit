@@ -11,9 +11,14 @@ const ZERO = "0".repeat(40);
 const KEY = "sk-" + "ant-" + "A1b2C3d4".repeat(4);
 const MAIL = "dev" + "@" + "example.invalid";
 
+// fixture git never inherits a caller's repository overrides (a hook's GIT_DIR would aim commits at its repo)
+const GIT_OVERRIDES = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_CEILING_DIRECTORIES"];
+const noGitOverrides = (e) => Object.fromEntries(Object.entries(e).filter(([k]) => !GIT_OVERRIDES.includes(k)));
+
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), "pg-"));
-  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
+  const env = { ...noGitOverrides(process.env), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
     GIT_AUTHOR_NAME: "Dev", GIT_AUTHOR_EMAIL: MAIL, GIT_COMMITTER_NAME: "Dev", GIT_COMMITTER_EMAIL: MAIL };
   const git = (...a) => execFileSync("git", a, { cwd: dir, env, encoding: "utf8" }).trim();
   git("init", "-q", "-b", "main");

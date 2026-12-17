@@ -1,6 +1,12 @@
 import json, os, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
+# fixtures run git with no inherited repository overrides, so a hook or wrapper's GIT_DIR / GIT_WORK_TREE /
+# GIT_INDEX_FILE can never point add/commit/reset --hard at the caller's repository
+GIT_CLEAN_ENV = {k: v for k, v in os.environ.items()
+                 if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+                              "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_CEILING_DIRECTORIES")}
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -73,7 +79,7 @@ class T(unittest.TestCase):
 
     def git(self, repo, *a):
         mail = "@".join(["t", "example.invalid"])
-        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t",
+        env = {**GIT_CLEAN_ENV, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t",
                "GIT_AUTHOR_EMAIL": mail, "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": mail}
         subprocess.run(["git", "-C", str(repo), *a], env=env, check=True, capture_output=True)
 
@@ -128,7 +134,8 @@ class T(unittest.TestCase):
         repo = self.tmp / "proj"
         self.git(repo, "init", "-q", "-b", "main"); self.git(repo, "add", "."); self.git(repo, "commit", "-qm", "init")
         self.git(repo, "commit", "-q", "--allow-empty", "-m", "side")      # a commit main won't contain: branch stays unmerged
-        sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True,
+                             env=GIT_CLEAN_ENV).stdout.strip()
         self.git(repo, "reset", "-q", "--hard", "HEAD~1")
         with open(repo / ".git" / "packed-refs", "ab") as fh:   # packed refs carry raw bytes the filesystem may refuse
             fh.write(sha.encode() + b" refs/heads/old-\xff\xfe\n")
