@@ -89,18 +89,20 @@ def git_section(repo):
     GIT_FAILS.clear()
     # no origin/HEAD is normal (fresh clone without set-head): fall back to origin/main
     head = git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD", may_fail=True).strip()
+    base = git(repo, "rev-parse", "--verify", "-q", "refs/remotes/origin/HEAD^{commit}", may_fail=True).strip() if head else ""
     if not head:
         # no origin/HEAD: take the first integration branch that exists. Never the current checkout: on a feature
         # branch that would mark unmerged topic branches as safe to delete
         for ref, name in (("refs/remotes/origin/main", "origin/main"), ("refs/remotes/origin/master", "origin/master"),
                           ("refs/heads/main", "main"), ("refs/heads/master", "master")):
-            if git(repo, "rev-parse", "--verify", "-q", ref, may_fail=True).strip():
-                head = name
+            sha = git(repo, "rev-parse", "--verify", "-q", ref + "^{commit}", may_fail=True).strip()
+            if sha:
+                head, base = name, sha   # name for the report; the resolved commit for git, so a same-named tag can't win
                 break
         else:
             GIT_FAILS.append("no integration branch (origin/HEAD, main or master) to measure merges against")
             return out + [f"- Git data unavailable ({GIT_FAILS[-1]}): worktree and branch counts not computed"]
-    merged = {b.strip().lstrip("*+ ").strip() for b in git(repo, "branch", "--merged", head).splitlines()}
+    merged = {b.strip().lstrip("*+ ").strip() for b in git(repo, "branch", "--merged", base or head).splitlines()}
     merged.discard("")
     wt = git(repo, "worktree", "list", "--porcelain").split("\n\n")
     wts = []

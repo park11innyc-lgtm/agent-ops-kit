@@ -107,6 +107,16 @@ class T(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("Local branches already merged into `main`: **0**", r.stdout)
 
+    def test_same_named_tag_cannot_stand_in_for_main(self):
+        repo = self.tmp / "proj"
+        self.git(repo, "init", "-q", "-b", "main"); self.git(repo, "add", "."); self.git(repo, "commit", "-qm", "init")
+        self.git(repo, "checkout", "-q", "-b", "topic"); self.git(repo, "commit", "-q", "--allow-empty", "-m", "t")
+        self.git(repo, "tag", "main")                                      # tag 'main' holds topic's commit; branch main does not
+        self.git(repo, "checkout", "-q", "main")
+        r = self.scan("p", "--stdout")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Local branches already merged into `main`: **0**", r.stdout)
+
     def test_no_integration_branch_reads_unavailable(self):
         repo = self.tmp / "proj"
         self.git(repo, "init", "-q", "-b", "work"); self.git(repo, "add", "."); self.git(repo, "commit", "-qm", "init")

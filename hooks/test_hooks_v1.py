@@ -326,6 +326,23 @@ class MemRedact(unittest.TestCase):
         st = json.loads((tmp / "state.json").read_text())
         self.assertNotIn("clean_at", st); self.assertTrue(st["retry"])
 
+    @unittest.skipIf(os.geteuid() == 0, "root searches mode-000 dirs")
+    def test_store_behind_unsearchable_dir_forces_the_gate(self):
+        import importlib.util
+        from unittest import mock
+        tmp, root, cfg, secret = self.setup_store(["locked/inner.env"])
+        d = tmp / "locked"; d.mkdir(); (d / "inner.env").write_text("K=v\n"); os.utime(d / "inner.env", (1e9, 1e9))
+        (tmp / "state.json").write_text(json.dumps({"clean_at": 4e9}))   # every mtime looks older than the last clean pass
+        with mock.patch.dict(os.environ, {"MEM_REDACT_SETTINGS": str(cfg)}):
+            spec = importlib.util.spec_from_file_location("mem_redact_v1", HERE / "mem_redact_v1.py")
+            m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+        self.assertFalse(m.gate(False))   # readable and old: no pass
+        d.chmod(0)
+        try:
+            self.assertTrue(m.gate(False))   # can't be stat'ed: counts as newest, so the pass runs
+        finally:
+            d.chmod(0o700)
+
     def test_short_keyed_password_scrubbed(self):
         tmp = Path(tempfile.mkdtemp())
         pw = "Kx7" + "q2Lm9"                                   # 8 chars under a PASSWORD key

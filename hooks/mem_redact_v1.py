@@ -145,8 +145,9 @@ def source_mtimes():
     out = []
     for s in stores():
         p = X('~/.claude.json') if s.startswith('claude.json:') else X(s)
-        if os.path.exists(p):
-            out.append(mtime(p))
+        # call mtime() directly: os.path.exists() is False behind an unsearchable parent, which would hide a
+        # store that mtime() would count as newest (forcing the pass); an absent store reads 0
+        out.append(mtime(p))
     return out
 
 
