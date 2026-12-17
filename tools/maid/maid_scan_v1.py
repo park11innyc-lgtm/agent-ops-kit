@@ -30,16 +30,27 @@ SKIPT = [re.compile(p) for p in S["skipped_test_patterns"]]
 CAP = S["max_items_per_section"]
 
 
-def git(repo, *args):
+GIT_FAILS = []  # git calls that failed during the current git_section; its counts are then reported unavailable
+
+
+def git(repo, *args, may_fail=False):
+    """stdout of a git call. A failure (git missing, timeout, nonzero exit) is printed to stderr and recorded in
+    GIT_FAILS so the report says 'unavailable' instead of zero, unless may_fail marks a nonzero exit as expected."""
     try:
         # surrogateescape: a ref name with non-UTF-8 bytes never aborts the scan and stays distinct from every other
         # name in comparisons; shown() escapes it only when the report is rendered
-        return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, errors="surrogateescape",
-                              timeout=60).stdout
+        r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, errors="surrogateescape",
+                           timeout=60)
     except (OSError, subprocess.SubprocessError) as e:
-        # git missing or timed out: the git section reads as empty, and stderr says why (couldn't read, not 'clean')
         print(f"maid: git {args[0] if args else ''} in {repo} failed: {type(e).__name__}", file=sys.stderr)
+        GIT_FAILS.append(f"git {args[0] if args else ''}: {type(e).__name__}")
         return ""
+    if r.returncode != 0 and not may_fail:
+        why = shown((r.stderr or "").strip().splitlines()[0] if (r.stderr or "").strip() else f"exit {r.returncode}")
+        print(f"maid: git {args[0] if args else ''} in {repo} exited {r.returncode}: {why}", file=sys.stderr)
+        GIT_FAILS.append(f"git {args[0] if args else ''}: {why}")
+        return ""
+    return r.stdout
 
 
 def shown(s):
@@ -75,7 +86,13 @@ def git_section(repo):
     out = []
     if not (os.path.exists(os.path.join(repo, ".git"))):
         return out
-    head = git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").strip() or "origin/main"
+    GIT_FAILS.clear()
+    # no origin/HEAD is normal (fresh clone without set-head): fall back to origin/main
+    head = git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD", may_fail=True).strip()
+    if not head:
+        # no origin/HEAD: use origin/main if it exists, else the local checkout (a repo with no remote at all)
+        has_main = git(repo, "rev-parse", "--verify", "-q", "refs/remotes/origin/main", may_fail=True).strip()
+        head = "origin/main" if has_main else (git(repo, "symbolic-ref", "--short", "HEAD", may_fail=True).strip() or "HEAD")
     merged = {b.strip().lstrip("*+ ").strip() for b in git(repo, "branch", "--merged", head).splitlines()}
     merged.discard("")
     wt = git(repo, "worktree", "list", "--porcelain").split("\n\n")
@@ -83,7 +100,8 @@ def git_section(repo):
     for block in wt:
         path = re.search(r"^worktree (.+)$", block, re.M)
         br = re.search(r"^branch refs/heads/(.+)$", block, re.M)
-        if path and path.group(1) != repo:
+        # compare resolved paths: git reports /private/var/... where the target may be /var/... (macOS symlink)
+        if path and os.path.realpath(path.group(1)) != os.path.realpath(repo):
             b = br.group(1) if br else "(detached)"
             tag = "prunable" if "prunable" in block else ("merged" if b in merged else "")
             wts.append((path.group(1), b, tag))
@@ -96,6 +114,10 @@ def git_section(repo):
                 old.append(f"{shown(name)} (last commit {d})")
         except ValueError:
             pass
+    if GIT_FAILS:
+        # couldn't read is not clean: never show zero candidates for a repo git refused
+        out.append(f"- Git data unavailable ({'; '.join(GIT_FAILS[:3])}): worktree and branch counts not computed")
+        return out
     mb = sorted(b for b in merged if b not in ("main", "master", head.split("/")[-1]))
     out.append(f"- Worktrees besides main checkout: **{len(wts)}** ({sum(1 for w in wts if w[2])} merged or prunable)")
     for p, b, t in [w for w in wts if w[2]][:CAP]:

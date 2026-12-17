@@ -274,22 +274,27 @@ def main():
     db_hits = scrub_db(vals, dry)
     file_hits, flagged, unreadable = scrub_files(vals, dry)
     # a skipped store or an unchecked file means this pass is not clean: no watermark, so the next run retries in full
+    # an unlocked pass may race a newer one, so it never publishes a clean watermark: it leaves a retry marker
     if not dry:
-        os.makedirs(os.path.dirname(STATE), exist_ok=True)
-        if not flagged and not unreadable and not skipped:
-            json.dump({'clean_at': started, 'values_checked': len(vals), 'version': 1}, open(STATE, 'w'))
-        else:
-            # incomplete: keep the old watermark but persist a retry marker, so a later run whose
-            # mtimes look old (e.g. a directory restored with preserved timestamps) still scans in full
-            try:
-                with open(STATE) as fh:
-                    prev = json.load(fh)
-                if not isinstance(prev, dict):
+        try:
+            os.makedirs(os.path.dirname(STATE), exist_ok=True)
+            if lock is not None and not flagged and not unreadable and not skipped:
+                json.dump({'clean_at': started, 'values_checked': len(vals), 'version': 1}, open(STATE, 'w'))
+            else:
+                # incomplete: keep the old watermark but persist a retry marker, so a later run whose
+                # mtimes look old (e.g. a directory restored with preserved timestamps) still scans in full
+                try:
+                    with open(STATE) as fh:
+                        prev = json.load(fh)
+                    if not isinstance(prev, dict):
+                        prev = {}
+                except (OSError, ValueError, RecursionError):
                     prev = {}
-            except (OSError, ValueError, RecursionError):
-                prev = {}
-            prev['retry'] = True
-            json.dump(prev, open(STATE, 'w'))
+                prev['retry'] = True
+                json.dump(prev, open(STATE, 'w'))
+        except OSError as e:
+            # the state could not be saved: say so, and still print the pass's diagnostics below
+            print(f'[mem-redact v1] state not saved ({type(e).__name__}); the next run repeats a full pass', file=sys.stderr)
     if db_hits or file_hits or dry or unreadable or skipped:
         verb = 'found' if dry else 'redacted'
         msg = f'[mem-redact v1] {verb} {db_hits} DB cells, {file_hits} file hits; {len(vals)} values checked'

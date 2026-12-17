@@ -314,7 +314,17 @@ class MemRedact(unittest.TestCase):
         finally:
             sd.chmod(0o700)
         self.assertIn("lock unavailable (PermissionError)", r.stderr)
+        self.assertIn("state not saved (PermissionError)", r.stderr)
+        self.assertNotIn("Traceback", r.stderr); self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(sqlite3.connect(root / "claude-mem.db").execute("select a from obs").fetchone()[0], "x [REDACTED] y")
+
+    def test_unlocked_pass_never_publishes_clean(self):
+        tmp, root, cfg, secret = self.setup_store()
+        (tmp / "state.json.lock").mkdir()                     # lock path unusable, state file still writable
+        r = run("mem_redact_v1.py", "", {"MEM_REDACT_SETTINGS": str(cfg)})
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("lock unavailable", r.stderr)
+        st = json.loads((tmp / "state.json").read_text())
+        self.assertNotIn("clean_at", st); self.assertTrue(st["retry"])
 
     def test_short_keyed_password_scrubbed(self):
         tmp = Path(tempfile.mkdtemp())

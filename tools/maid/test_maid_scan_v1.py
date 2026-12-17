@@ -90,16 +90,27 @@ class T(unittest.TestCase):
         self.assertIn("Local branches already merged into `origin/main`: **1**", r.stdout)  # done-$(id), read as a name
         self.assertNotIn("uid=", r.stdout + r.stderr)
 
+    def test_git_refusal_reads_unavailable_not_zero(self):
+        repo = self.tmp / "proj"; repo.mkdir(exist_ok=True)
+        (repo / ".git").write_text("gitdir: /nonexistent-gitdir\n")      # git exits nonzero on every call
+        r = self.scan("p", "--stdout")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Git data unavailable", r.stdout)
+        self.assertNotIn("Worktrees besides main checkout: **0**", r.stdout)
+
     def test_non_utf8_branch_name_does_not_abort(self):
         repo = self.tmp / "proj"
         self.git(repo, "init", "-q", "-b", "main"); self.git(repo, "add", "."); self.git(repo, "commit", "-qm", "init")
+        self.git(repo, "commit", "-q", "--allow-empty", "-m", "side")      # a commit main won't contain: branch stays unmerged
         sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        self.git(repo, "reset", "-q", "--hard", "HEAD~1")
         with open(repo / ".git" / "packed-refs", "ab") as fh:   # packed refs carry raw bytes the filesystem may refuse
             fh.write(sha.encode() + b" refs/heads/old-\xff\xfe\n")
         s = json.loads(self.cfg.read_text()); s["stale_branch_days"] = -1; self.cfg.write_text(json.dumps(s))
         r = self.scan("p", "--stdout")
         self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("Local branches already merged", r.stdout)
         self.assertIn("old-\\xff\\xfe", r.stdout)                # rendered escaped, not mangled or dropped
+        self.assertIn("Worktrees besides main checkout: **0**", r.stdout)   # the main checkout itself never counts
 
     def test_undecodable_names_stay_distinct(self):
         # two branch names that differ only in an undecodable byte vs U+FFFD must never be conflated
