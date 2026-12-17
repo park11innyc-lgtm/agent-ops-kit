@@ -303,6 +303,19 @@ class MemRedact(unittest.TestCase):
         self.assertEqual(p.returncode, 0, err)
         self.assertIn("clean_at", json.loads((tmp / "state.json").read_text()))
 
+    @unittest.skipIf(os.geteuid() == 0, "root writes mode-500 dirs")
+    def test_unwritable_state_dir_still_scrubs(self):
+        tmp, root, cfg, secret = self.setup_store()
+        sd = tmp / "ro"; sd.mkdir()
+        c = json.loads(cfg.read_text()); c["mem_redact"]["state_file"] = str(sd / "state.json"); cfg.write_text(json.dumps(c))
+        sd.chmod(0o500)
+        try:
+            r = run("mem_redact_v1.py", "", {"MEM_REDACT_SETTINGS": str(cfg)})
+        finally:
+            sd.chmod(0o700)
+        self.assertIn("lock unavailable (PermissionError)", r.stderr)
+        self.assertEqual(sqlite3.connect(root / "claude-mem.db").execute("select a from obs").fetchone()[0], "x [REDACTED] y")
+
     def test_short_keyed_password_scrubbed(self):
         tmp = Path(tempfile.mkdtemp())
         pw = "Kx7" + "q2Lm9"                                   # 8 chars under a PASSWORD key

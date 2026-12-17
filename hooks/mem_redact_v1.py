@@ -258,9 +258,14 @@ def main():
         return
     # serialize gate, scan and state write across concurrent hook processes, so a stale clean pass
     # can never overwrite a newer retry marker (the lock is released when the process exits)
-    os.makedirs(os.path.dirname(STATE) or '.', exist_ok=True)
-    lock = open(STATE + '.lock', 'a')
-    fcntl.flock(lock, fcntl.LOCK_EX)
+    try:
+        os.makedirs(os.path.dirname(STATE) or '.', exist_ok=True)
+        lock = open(STATE + '.lock', 'a')
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    except OSError as e:
+        # never let an unwritable state dir stop the scrub itself: run unserialized and say so
+        print(f'[mem-redact v1] lock unavailable ({type(e).__name__}); running without serialization', file=sys.stderr)
+        lock = None
     if not gate(dry):
         return
     started = time.time()  # watermark: anything written after this is re-checked next run
