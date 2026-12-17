@@ -284,6 +284,25 @@ class MemRedact(unittest.TestCase):
         self.assertNotIn(secret, t.read_text())
         st = json.loads((tmp / "state.json").read_text()); self.assertNotIn("retry", st); self.assertIn("clean_at", st)
 
+    def test_concurrent_passes_are_serialized(self):
+        # a second hook process must wait for the first to finish its state write, so a stale clean
+        # pass can never overwrite a newer retry marker
+        import fcntl, time
+        tmp, root, cfg, secret = self.setup_store()
+        lock = open(str(tmp / "state.json") + ".lock", "a"); fcntl.flock(lock, fcntl.LOCK_EX)
+        p = subprocess.Popen([sys.executable, str(HERE / "mem_redact_v1.py")], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                             env={**os.environ, "MEM_REDACT_SETTINGS": str(cfg)})
+        try:
+            time.sleep(1.5)
+            self.assertIsNone(p.poll())                       # blocked on the lock
+            self.assertFalse((tmp / "state.json").exists())   # wrote nothing while blocked
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN); lock.close()
+        out, err = p.communicate(timeout=60)
+        self.assertEqual(p.returncode, 0, err)
+        self.assertIn("clean_at", json.loads((tmp / "state.json").read_text()))
+
     def test_short_keyed_password_scrubbed(self):
         tmp = Path(tempfile.mkdtemp())
         pw = "Kx7" + "q2Lm9"                                   # 8 chars under a PASSWORD key

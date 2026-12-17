@@ -9,7 +9,7 @@ Never prints a value. Gated: it only runs when the memory store or a secret stor
 
 Usage: mem_redact_v1.py [--dry-run] [--list]      settings: settings_v1.json next to this file, or MEM_REDACT_SETTINGS
 """
-import json, os, re, sqlite3, sys, time
+import fcntl, json, os, re, sqlite3, sys, time
 
 X = os.path.expanduser
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -254,7 +254,14 @@ def main():
         print(f'{len(v)} secret values from {len(L)} stores (settings)')
         for s, n in L:
             print(f'  {n:>3} new  {s}')
-    if not os.path.exists(DB) or not gate(dry):
+    if not os.path.exists(DB):
+        return
+    # serialize gate, scan and state write across concurrent hook processes, so a stale clean pass
+    # can never overwrite a newer retry marker (the lock is released when the process exits)
+    os.makedirs(os.path.dirname(STATE) or '.', exist_ok=True)
+    lock = open(STATE + '.lock', 'a')
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    if not gate(dry):
         return
     started = time.time()  # watermark: anything written after this is re-checked next run
     skipped = []
