@@ -176,7 +176,8 @@ class MemRedact(unittest.TestCase):
         r = run("mem_redact_v1.py", "", {"MEM_REDACT_SETTINGS": str(cfg)})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("bad.json skipped: JSONDecodeError", r.stderr)
-        self.assertFalse((tmp / "state.json").exists())   # a skipped store means the pass is not clean: no watermark
+        st = json.loads((tmp / "state.json").read_text())   # a skipped store means the pass is not clean: no watermark
+        self.assertNotIn("clean_at", st); self.assertTrue(st["retry"])
         self.assertNotIn(secret, r.stderr + r.stdout)
         self.assertEqual(sqlite3.connect(root / "claude-mem.db").execute("select a from obs").fetchone()[0], "x [REDACTED] y")
 
@@ -195,7 +196,8 @@ class MemRedact(unittest.TestCase):
         if os.geteuid() != 0:
             self.assertIn("inner.env skipped: PermissionError", r.stderr)
         self.assertEqual(sqlite3.connect(root / "claude-mem.db").execute("select a from obs").fetchone()[0], "x [REDACTED] y")
-        self.assertFalse((tmp / "state.json").exists())
+        st = json.loads((tmp / "state.json").read_text())
+        self.assertNotIn("clean_at", st); self.assertTrue(st["retry"])
 
     def test_absent_store_is_optional(self):
         tmp, root, cfg, secret = self.setup_store(["not-on-this-machine.env"])
@@ -238,7 +240,8 @@ class MemRedact(unittest.TestCase):
         finally:
             locked.chmod(0o600)
         self.assertIn("unreadable files not checked: locked.log", r.stderr)
-        self.assertFalse((tmp / "state.json").exists())   # an unchecked file means the pass is not clean
+        st = json.loads((tmp / "state.json").read_text())   # an unchecked file means the pass is not clean
+        self.assertNotIn("clean_at", st); self.assertTrue(st["retry"])
 
     @unittest.skipIf(os.geteuid() == 0, "root lists mode-000 dirs")
     def test_unlistable_dir_blocks_the_clean_mark(self):
@@ -249,7 +252,8 @@ class MemRedact(unittest.TestCase):
         finally:
             sub.chmod(0o700)
         self.assertIn("unreadable files not checked: transcripts", r.stderr)
-        self.assertFalse((tmp / "state.json").exists())
+        st = json.loads((tmp / "state.json").read_text())
+        self.assertNotIn("clean_at", st); self.assertTrue(st["retry"])
         # even when every listable file looks older than the last clean pass, the unlistable dir forces a run
         (tmp / "state.json").write_text(json.dumps({"clean_at": 4e9}))
         sub.chmod(0)
@@ -258,6 +262,27 @@ class MemRedact(unittest.TestCase):
         finally:
             sub.chmod(0o700)
         self.assertIn("unreadable files not checked: transcripts", r.stderr)
+
+    @unittest.skipIf(os.geteuid() == 0, "root lists mode-000 dirs")
+    def test_incomplete_pass_retries_after_access_returns(self):
+        # a restored dir with old preserved mtimes, unlistable on the first pass: once readable again,
+        # the next run must still scan it in full even though every mtime predates the old watermark
+        tmp, root, cfg, secret = self.setup_store()
+        r = run("mem_redact_v1.py", "", {"MEM_REDACT_SETTINGS": str(cfg)})   # first clean pass
+        self.assertIn("clean_at", json.loads((tmp / "state.json").read_text()))
+        sub = root / "restored"; sub.mkdir(); t = sub / "old.jsonl"; t.write_text("key %s\n" % secret)
+        os.utime(t, (1e9, 1e9)); os.utime(sub, (1e9, 1e9)); sub.chmod(0)
+        try:
+            r = run("mem_redact_v1.py", "", {"MEM_REDACT_SETTINGS": str(cfg)})
+        finally:
+            sub.chmod(0o700)
+        self.assertIn("unreadable files not checked: restored", r.stderr)
+        st = json.loads((tmp / "state.json").read_text()); self.assertTrue(st["retry"]); self.assertIn("clean_at", st)
+        os.utime(t, (1e9, 1e9))
+        r = run("mem_redact_v1.py", "", {"MEM_REDACT_SETTINGS": str(cfg)})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn(secret, t.read_text())
+        st = json.loads((tmp / "state.json").read_text()); self.assertNotIn("retry", st); self.assertIn("clean_at", st)
 
     def test_short_keyed_password_scrubbed(self):
         tmp = Path(tempfile.mkdtemp())

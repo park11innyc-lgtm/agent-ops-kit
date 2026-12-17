@@ -157,7 +157,12 @@ def gate(dry):
     newest = max([newest] + source_mtimes())
     try:
         with open(STATE) as fh:
-            last = json.load(fh).get('clean_at', 0)
+            st = json.load(fh)
+        last = st.get('clean_at', 0)
+        if st.get('retry'):
+            # the last pass was incomplete: run in full until one completes, whatever the mtimes say
+            print('[mem-redact v1] last pass was incomplete; running a full pass', file=sys.stderr)
+            last = 0
     except FileNotFoundError:
         last = 0  # first run
     except (OSError, ValueError, RecursionError, AttributeError) as e:
@@ -257,9 +262,22 @@ def main():
     db_hits = scrub_db(vals, dry)
     file_hits, flagged, unreadable = scrub_files(vals, dry)
     # a skipped store or an unchecked file means this pass is not clean: no watermark, so the next run retries in full
-    if not dry and not flagged and not unreadable and not skipped:
+    if not dry:
         os.makedirs(os.path.dirname(STATE), exist_ok=True)
-        json.dump({'clean_at': started, 'values_checked': len(vals), 'version': 1}, open(STATE, 'w'))
+        if not flagged and not unreadable and not skipped:
+            json.dump({'clean_at': started, 'values_checked': len(vals), 'version': 1}, open(STATE, 'w'))
+        else:
+            # incomplete: keep the old watermark but persist a retry marker, so a later run whose
+            # mtimes look old (e.g. a directory restored with preserved timestamps) still scans in full
+            try:
+                with open(STATE) as fh:
+                    prev = json.load(fh)
+                if not isinstance(prev, dict):
+                    prev = {}
+            except (OSError, ValueError, RecursionError):
+                prev = {}
+            prev['retry'] = True
+            json.dump(prev, open(STATE, 'w'))
     if db_hits or file_hits or dry or unreadable or skipped:
         verb = 'found' if dry else 'redacted'
         msg = f'[mem-redact v1] {verb} {db_hits} DB cells, {file_hits} file hits; {len(vals)} values checked'
