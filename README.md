@@ -45,8 +45,12 @@ tools need your own settings, so copy them from this repo as described below.
   point at settings outside what agent sessions may edit, and give agents least-scope tokens.
 - The review gate trusts the agent to fix or dismiss a finding with a reason; every dismissal is in the ledger for
   a human to audit. If you need human-only dismissal of high/critical findings, gate `resolve` behind your own check.
-- `mem_redact` checks every file on each pass it runs, then re-lists each directory once to catch logs rotated
-  mid-scan. A writer that rotates a log again during that re-list can leave the rotated copy for the next pass,
+- `mem_redact` scrubs the configured SQLite DB through SQL (its tables, not FTS shadow tables), and checks every
+  other file under the memory root on each pass it runs, except files whose name starts with `claude-mem.db` (the
+  DB, its `-wal`/`-shm`, and copies such as `claude-mem.db.old`, which are neither checked nor flagged) and the
+  plugin's own `settings.json`, `.env`, `telemetry.json`, `supervisor.json` and `worker.pid`. Keep DB copies and
+  backups outside the memory root or remove them. After the walk it re-lists each directory once to catch logs
+  rotated mid-scan. A writer that rotates a log again during that re-list can leave the rotated copy for the next pass,
   which the next write to the live log triggers: this narrows the race but cannot close it while files are being
   written. It masks secrets in place only in text files (`.log`, `.jsonl`, `.txt`, `.md`); any other file that
   holds a secret, such as a rotated `app.log.1`, is only flagged by name and left unchanged, and that pass is not
