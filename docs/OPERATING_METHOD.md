@@ -1,10 +1,11 @@
 # Operating Claude Code on purpose
 
-I run coding agents the way a desk runs risk: every action has a stated way to be wrong, a check that does not
-belong to the agent that did the work, and a log that can be counted afterwards. This page describes that method,
-why each piece exists, and what the logs say it has done. The companion [case study](../case-study/LEDGER.md) lists
+I run coding agents the way a desk runs risk. The rule is that each piece of work has a stated way to be wrong, a
+check that does not belong to the agent that did the work, and a log that can be counted afterwards. The logs
+below show where the rule holds and where it doesn't yet. This page describes the method, why each piece exists,
+and what the logs say it has done. The companion [case study](../case-study/LEDGER.md) lists
 the 15 failures the rules came from; [`RESULTS.md`](operating-method/RESULTS.md) has every figure, and
-[`PREREG.md`](operating-method/PREREG.md) fixed the metrics before I pulled them.
+[`PREREG.md`](operating-method/PREREG.md) fixed the metrics before I computed the new figures.
 
 Scale, from an outside session profiler: 7,268 agent sessions, 2,004 hours, up to 21 running at once.
 
@@ -45,13 +46,14 @@ security audit. An override is possible, but it is logged with a reason and prin
 mocked tests of the review tool passed while one bad flag made every real review fail. Only the second model's
 re-review caught it.
 
-**Evidence.** Across 471 units the reviewer raised 8,612 findings, 2,866 of them critical or high, all after the
-building agent had called its work finished. 4,599 were fixed and 992 dismissed with a reason. Fixed ÷ (fixed +
-dismissed) is 82%: a rough floor on how often a finding was worth acting on, not proof that each was real. The
-null is reported too: 146 units (31%) came back with nothing. The ship gate logged 227 blocks over 159 pull
-requests; 63 blocked PRs later passed with no override, and 24 never cleared. The most common block was a merge
-not bound to the checked commit (78 rows), which is exactly the A-reviewed, B-shipped failure. 229 critical or
-high findings are still open, so the "fix highs now" rule is not fully kept.
+**Evidence.** Across 472 units of agent-built code the reviewer raised 8,640 findings, 2,881 of them critical or
+high. 4,605 were fixed and 996 dismissed with a written reason, so 82% of resolved findings were acted on. That is
+not precision: a fix does not prove a finding was real, and 96 dismissals were duplicates, not false alarms. The
+null is reported too: 146 units (31%) came back with nothing. The ship gate blocked 97 of 158 pull requests at
+least once. 59 passed after their last block with no override, 10 went through on a logged override, and 28 have
+not passed since. The most common block (78 rows) was a merge command not bound to the checked commit. That is the
+gate enforcing the fix for the A-reviewed, B-shipped failure, not 78 caught cases of it. 239 critical or high
+findings are still open, so the "fix highs now" rule is not fully kept.
 
 ## 3. Read back the surface, not the status code
 
@@ -65,7 +67,8 @@ read-back, about 13 hours later, caught 8 lock timeouts, and the change was roll
 it was the wrong moment to run it.
 
 **Evidence.** Corrections of the form "you said done, the live surface wasn't" went from 5.5 per 30 days to 0 in
-the 30 days to mid-December. Closing messages carrying a `Verified:` or `Unverified:` line rose from 13% to 40%.
+the 30 days to mid-December. Closing messages carrying a `Verified:` or `Unverified:` line were 13% over that
+30-day window and 40% in the six days after the rule, which sit inside it. So 60% still carry neither.
 
 ## 4. Forced dissent
 
@@ -73,12 +76,13 @@ the 30 days to mid-December. Closing messages carrying a `Verified:` or `Unverif
 devil's advocate before the verdict counts. Data still beats votes. The weekly rules audit applies the same idea
 to my own rules: every proposal to loosen or kill a rule carries a dissent line before I see it.
 
-**Why.** Agreement between models that share training data is weak evidence. In one audit a guard looked 91%
-false-positive; answering the dissent line showed that the figure came from the guard's first version, and the current
-version had 2 real blocks and no false ones outside a test session. The guard stayed.
+**Why.** Agreement between models that share training data is weak evidence. Dissent is not a guarantee either.
+In one audit a guard looked 91% false-positive, and the answer to the dissent line was that the figure came from
+the guard's first version, so it stayed. Two weeks later the rewritten guard logged 69 blocks, 63 of which looked
+false. That cost was then accepted on purpose: a false block costs one retry.
 
-**Evidence.** Null. The audits record the dissent lines, but nothing records whether a dissent changed a verdict,
-so I cannot count how often it mattered.
+**Evidence.** Null. The audits have a dissent field, but nothing records whether a dissent changed a verdict, and
+some fields are left as TODO, so I cannot count how often it mattered.
 
 ## 5. Effort and model routing
 
@@ -93,8 +97,9 @@ largest model) instead of being retried as it was. If the top fails, the answer 
 output tokens and tool inputs about 32% (estimated from characters). The lever was effort and what the agent writes
 into its tools, not the length of its replies.
 
-**Evidence.** Null on outcomes. There is no A/B of routed against unrouted work; the table rests on cost
-measurements and vendor guidance, and I say so.
+**Evidence.** Null on outcomes, and a measured gap. There is no A/B of routed against unrouted work; the table
+rests on cost measurements and vendor guidance. And per-task effort is not yet reaching sessions: all 1,122
+sessions in the last monthly check ran at medium. The policy exists; its wiring doesn't yet.
 
 ## 6. Parallel sessions with return rails
 
@@ -132,12 +137,12 @@ There is no randomized control: one operator, one fleet, real work. Each row say
 
 | What "just prompting" would have done | What the method did | Kind |
 |---|---|---|
-| Shipped when the building agent said done | 2,866 critical/high findings raised after that point; 2,200 fixed | Counterfactual |
-| Merged the reviewed commit's successor | 78 blocks for a merge not bound to the checked commit | Counterfactual |
+| No reviewer but the agent that built it | 2,881 critical/high findings from a second model family; 2,201 fixed | Counterfactual |
+| Merged whenever checks looked green | 97 of 158 PRs blocked at least once; 59 passed only after a later clean check | Counterfactual |
 | Started from no plan | Plan-first chats 3% → 42% (n = 45, six days) | Before/after |
 | Trusted the status code | "Done but not live" corrections 5.5 → 0 per 30 days | Before/after |
 | — | Dissent impact, routing quality, reruns avoided: not measurable yet | Null |
-| — | Five-line cap 76% → 69%; CLOSEOUT line 18% | Wrong way / not working |
+| — | Five-line cap 76% → 69%; CLOSEOUT line 18%; per-task effort reaches 0 of 1,122 sessions | Wrong way / not working |
 
 ## What this is not
 

@@ -21,22 +21,23 @@
     </style>
   </defs>
   <rect width="960" height="560" fill="#fcfcfc"/>
-  <text x="480" y="34" text-anchor="middle" class="h" font-size="17">The operating loop: nothing counts as done until something outside the agent says so</text>
+  <text x="480" y="34" text-anchor="middle" class="h" font-size="17">The operating loop: done means something outside the agent checked it</text>
 
   <!-- row 1 -->
-  <rect class="box plan" x="40" y="70" width="250" height="96"/>
+  <rect class="box plan" x="40" y="70" width="250" height="110"/>
   <text x="165" y="96" text-anchor="middle" class="h">1 · Plan</text>
   <text x="165" y="117" text-anchor="middle" class="s">goal · pieces touched · steps</text>
   <text x="165" y="135" text-anchor="middle" class="s">one outside verifier</text>
   <text x="165" y="153" text-anchor="middle" class="s">one "Fails if" line</text>
 
-  <rect class="box work" x="355" y="70" width="250" height="96"/>
+  <rect class="box work" x="355" y="70" width="250" height="110"/>
   <text x="480" y="96" text-anchor="middle" class="h">2 · Route</text>
   <text x="480" y="117" text-anchor="middle" class="s">model + effort per task</text>
   <text x="480" y="135" text-anchor="middle" class="s">cheap model only for checkable output</text>
   <text x="480" y="153" text-anchor="middle" class="s">WIP cap before spawning PR work</text>
+  <text x="480" y="171" text-anchor="middle" class="n">effort: not yet reaching sessions</text>
 
-  <rect class="box work" x="670" y="70" width="250" height="96"/>
+  <rect class="box work" x="670" y="70" width="250" height="110"/>
   <text x="795" y="96" text-anchor="middle" class="h">3 · Build in parallel</text>
   <text x="795" y="117" text-anchor="middle" class="s">up to 21 sessions, own files each</text>
   <text x="795" y="135" text-anchor="middle" class="s">brief ends RETURN TO: &lt;session&gt;</text>
@@ -48,14 +49,14 @@
   <text x="795" y="283" text-anchor="middle" class="s">second model family, every unit</text>
   <text x="795" y="301" text-anchor="middle" class="s">again whenever the code changes</text>
   <text x="795" y="319" text-anchor="middle" class="s">dissent rerun if all reviewers agree</text>
-  <text x="795" y="337" text-anchor="middle" class="n">8,612 findings · 2,866 critical/high</text>
+  <text x="795" y="337" text-anchor="middle" class="n">8,640 findings · 2,881 critical/high</text>
 
   <rect class="box gate" x="355" y="236" width="250" height="110"/>
   <text x="480" y="262" text-anchor="middle" class="h">5 · Ship gate</text>
   <text x="480" y="283" text-anchor="middle" class="s">review at the head commit</text>
   <text x="480" y="301" text-anchor="middle" class="s">no open critical/high · checks green</text>
   <text x="480" y="319" text-anchor="middle" class="s">merge bound to the checked commit</text>
-  <text x="480" y="337" text-anchor="middle" class="n">227 blocks · 97 of 159 PRs held</text>
+  <text x="480" y="337" text-anchor="middle" class="n">227 blocks · 97 of 158 PRs held</text>
 
   <rect class="box gate" x="40" y="236" width="250" height="110"/>
   <text x="165" y="262" text-anchor="middle" class="h">6 · Read back</text>
@@ -74,7 +75,7 @@
   <!-- flow -->
   <path class="ln" d="M290,118 L353,118"/>
   <path class="ln" d="M605,118 L668,118"/>
-  <path class="ln" d="M795,166 L795,234"/>
+  <path class="ln" d="M795,180 L795,234"/>
   <path class="ln" d="M670,291 L607,291"/>
   <path class="ln" d="M355,291 L292,291"/>
   <path class="ln" d="M165,346 L165,468 L198,468"/>
@@ -83,6 +84,6 @@
   <!-- failure paths -->
   <path class="fail" d="M570,346 C585,398 705,398 720,348"/>
   <text x="657" y="402" text-anchor="middle" class="n">blocked: fix, re-review</text>
-  <path class="fail" d="M80,236 C80,205 140,190 160,168"/>
-  <text x="44" y="206" text-anchor="start" class="n">fails: back to plan</text>
+  <path class="fail" d="M80,236 C80,212 140,200 160,182"/>
+  <text x="100" y="214" text-anchor="start" class="n">fails: back to plan</text>
 </svg>
