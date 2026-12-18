@@ -66,7 +66,7 @@ cannot see something reports "couldn't read it", never "it isn't there".
 read-back, about 13 hours later, caught 8 lock timeouts, and the change was rolled back.
 
 **Evidence.** Corrections of the form "you said done, the live surface wasn't" went from 5.5 per 30 days to 0 in
-the 30 days to mid-December. Closing messages carrying a `Verified:` or `Unverified:` line were 13% over that
+the 30 days to mid-December. Chat finals (the last message before each user turn) with a `Verified:` or `Unverified:` line were 13% over that
 30-day window and 40% in the six days after the rule, which sit inside it. So 60% still carry neither.
 
 ## 4. Forced dissent
@@ -124,8 +124,8 @@ writing anything partial.
 of 11.5B tokens showed the top 10 sessions used 34% and session startup only 1.7%. The guard was aimed at the
 wrong thing.
 
-**Evidence, including what is not working.** Closing messages within the five-line cap fell from 76% to 69% after
-the rules tightened, the wrong direction. Only 18% of unattended runs print the CLOSEOUT line, because most task
+**Evidence, including what is not working.** Chat finals within the five-line cap were 76% over a 30-day window
+and 69% in its last six days, under the tightened rules: no gain, possibly worse. Only 18% of unattended runs print the CLOSEOUT line, because most task
 prompts predate the rule. Both are on the next batch of fixes.
 
 ## The comparison, in one table
@@ -139,7 +139,7 @@ There is no randomized control: one operator, one fleet, real work. Each row say
 | Started from no plan | Plan-first chats 3% → 42% (n = 45, six days) | Before/after |
 | Trusted the status code | "Done but not live" corrections 5.5 → 0 per 30 days | Before/after |
 | — | Dissent impact, routing quality, reruns avoided: not measurable yet | Null |
-| — | Five-line cap 76% → 69%; CLOSEOUT line 18%; per-task effort reaches 0 of 1,122 sessions | Wrong way / not working |
+| — | Five-line cap 76% (30 days) vs 69% (its last 6 days); CLOSEOUT line 18%; all 1,122 sessions at medium effort | No gain / not working |
 
 ## What this is not
 

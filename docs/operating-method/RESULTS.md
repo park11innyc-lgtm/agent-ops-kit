@@ -41,27 +41,27 @@ Window: the gate's first logged decision (2026-11-02) to 2026-12-17.
 | S2 | Blocked, later cleared by a logged override | 10 |
 | S2 | Blocked, not passed after their last block (closed, parked, still open) | 28 |
 | S3 | Override share of pass-or-override decisions (null check) | 11.3% (18 of 160), each with a logged reason |
-| — | Rows with no identifiable PR (the gate could not parse it and failed closed) | 60 |
+| — | Rows with no identifiable PR: 57 blocked (the gate could not parse the PR and failed closed), 3 overrides | 60 |
 | — | Rows where a failing hosted CI check was replaced by a mirror CI run (not decisions, reported apart) | 525 |
 
 Why blocked rows were blocked (a row can carry several reasons): the merge command was not bound to the checked
-commit 78; the PR could not be read, so the gate failed closed 67; no review at the head commit 64; approval older
+commit 78; the PR could not be read, so the gate failed closed 67; no review at the head commit 64; approval missing or older
 than the head commit 50; required security audit missing 49; checks failing or unfinished 44; an open
 critical/high finding 30; other 31. The 78 binding blocks show the gate demanding the binding. They are not 78
 observed cases of a different commit about to ship.
 
-## Before/after (cited from internal reports, not recomputed here)
+## Before/after and window comparisons (cited from internal reports, not recomputed here)
 
-| ID | Metric | Before | After | Source |
+| ID | Metric | Earlier or wider window | Later window | Source |
 |---|---|---:|---:|---|
 | P1 | Code-changing chats that started from a plan | 3% (18 of 650, outside session profile, 12-07) | 42% (19 of 45, first 6 days under the plan-first rule) | Monthly correction-mining report, 12-14 |
 | V1 | "Reported done; the live surface wasn't" corrections per 30 days | 5.5 (baseline to 10-12) | 0 (30 days to 12-14) | same |
 | — | Chat finals with a `Verified:`/`Unverified:` line | 13% (30-day window) | 40% (6 days since the rule, inside that window) | same |
-| — | Chat finals within the 5-line cap (**moved the wrong way**) | 76% (30-day window) | 69% (6 days since the rule, inside that window) | same |
+| — | Chat finals within the 5-line cap (**no gain, possibly worse**) | 76% (30-day window) | 69% (6 days since the rule, inside that window) | same |
 | — | Unattended runs printing the required CLOSEOUT line (**not yet working**) | — | 18% (40 of 226) | same |
-| — | Sessions running at the effort the routing table asks for (**not working**) | — | Every one of 1,122 sessions ran at medium | same |
+| — | Session effort level (**not working**: per-task effort is not reaching sessions) | — | All 1,122 sessions ran at medium | same |
 
-P1's "after" covers six days and 45 chats: a direction, not an effect size. The "finals" rows count the last
+P1's later window covers six days and 45 chats: a direction, not an effect size. The "finals" rows count the last
 assistant message before each user turn, so they include questions and interim notes, not only finished work.
 
 ## Nulls
