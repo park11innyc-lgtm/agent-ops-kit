@@ -9,7 +9,7 @@ Never prints a value. Gated: it only runs when the memory store or a secret stor
 
 Usage: mem_redact_v1.py [--dry-run] [--list]      settings: settings_v1.json next to this file, or MEM_REDACT_SETTINGS
 """
-import json, os, re, sqlite3, sys, time
+import fcntl, json, os, re, sqlite3, sys, time
 
 X = os.path.expanduser
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -94,7 +94,8 @@ def from_json(obj, vals, key=''):
         from_kv(key, obj, vals)
 
 
-def secret_values(listing=None):
+def secret_values(listing=None, skipped=None):
+    """every secret value in the stores; a store that exists but can't be read is appended to `skipped`"""
     vals = set()
     for s in stores():
         before = len(vals)
@@ -104,41 +105,74 @@ def secret_values(listing=None):
                 from_json(srv.get('env', {}), vals)
                 for a in srv.get('args', []):
                     vals.update(URI_PW.findall(a))
-            elif not os.path.exists(X(s)):
-                continue
-            elif s.endswith('.md'):
-                from_md(X(s), vals)
-            elif s.endswith('.json'):
-                from_json(json.load(open(X(s))), vals)
-            elif s.endswith('token'):
-                # bare single-value token file (e.g. .board-token): the whole file is the secret
-                vals.add(open(X(s), encoding='utf-8', errors='replace').read().strip())
             else:
-                from_env(X(s), vals)
-        except Exception:
+                os.stat(X(s))  # absent -> FileNotFoundError (optional store); no access -> another OSError (skipped)
+                if s.endswith('.md'):
+                    from_md(X(s), vals)
+                elif s.endswith('.json'):
+                    from_json(json.load(open(X(s))), vals)
+                elif s.endswith('token'):
+                    # bare single-value token file (e.g. .board-token): the whole file is the secret
+                    vals.add(open(X(s), encoding='utf-8', errors='replace').read().strip())
+                else:
+                    from_env(X(s), vals)
+        except FileNotFoundError:
+            continue  # a listed store that is not present on this machine (optional by design)
+        except (OSError, ValueError, RecursionError, AttributeError, TypeError) as e:
+            # unreadable or untraversable file, bad JSON/encoding, nesting too deep, or an unexpected shape:
+            # skip this store, say which (never a value), and keep the pass from being marked clean
+            print(f'[mem-redact v1] store {s} skipped: {type(e).__name__}', file=sys.stderr)
+            if skipped is not None:
+                skipped.append(s)
             continue
         if listing is not None:
             listing.append((s, len(vals) - before))
     return sorted((v for v in vals if len(v) >= MIN_KEYED), key=len, reverse=True)
 
 
+def mtime(p):
+    """a file's mtime for the gate: one removed mid-walk (log rotation) counts as unchanged; one that can't be
+    stat'ed counts as newest, so the pass runs and scrub_files reports it"""
+    try:
+        return os.path.getmtime(p)
+    except FileNotFoundError:
+        return 0
+    except OSError:
+        return float('inf')
+
+
 def source_mtimes():
     out = []
     for s in stores():
         p = X('~/.claude.json') if s.startswith('claude.json:') else X(s)
-        if os.path.exists(p):
-            out.append(os.path.getmtime(p))
+        # call mtime() directly: os.path.exists() is False behind an unsearchable parent, which would hide a
+        # store that mtime() would count as newest (forcing the pass); an absent store reads 0
+        out.append(mtime(p))
     return out
 
 
 def gate(dry):
-    newest = max((os.path.getmtime(os.path.join(dp, f)) for dp, _, fs in os.walk(ROOT) for f in fs), default=0)
+    unlistable = []  # a directory the walk can't list may hold new records: always run, so scrub_files reports it
+    newest = max((mtime(os.path.join(dp, f)) for dp, _, fs in os.walk(ROOT, onerror=unlistable.append) for f in fs),
+                 default=0)
     newest = max([newest] + source_mtimes())
     try:
-        last = json.load(open(STATE)).get('clean_at', 0)
-    except Exception:
+        with open(STATE) as fh:
+            st = json.load(fh)
+        last = st.get('clean_at', 0)
+        if st.get('retry'):
+            # the last pass was incomplete: run in full until one completes, whatever the mtimes say
+            print('[mem-redact v1] last pass was incomplete; running a full pass', file=sys.stderr)
+            last = 0
+    except FileNotFoundError:
+        last = 0  # first run
+    except (OSError, ValueError, RecursionError, AttributeError) as e:
+        print(f'[mem-redact v1] state file unreadable ({type(e).__name__}); running a full pass', file=sys.stderr)
         last = 0
-    return dry or newest > last
+    if isinstance(last, bool) or not isinstance(last, (int, float)):
+        print(f'[mem-redact v1] state clean_at is not a number ({type(last).__name__}); running a full pass', file=sys.stderr)
+        last = 0
+    return dry or bool(unlistable) or newest > last
 
 
 def q(name):
@@ -185,25 +219,58 @@ def mask_in_place(fp, vals):
 
 
 def scrub_files(vals, dry):
-    hits, flagged = 0, []
-    for dp, _, fs in os.walk(ROOT):
-        for f in fs:
-            fp = os.path.join(dp, f)
-            if f in SKIP_FILES or f.startswith('claude-mem.db'):
-                continue
-            try:
-                raw = open(fp, 'rb').read()
-            except Exception:
-                continue
-            n = sum(raw.count(v.encode()) for v in vals)
-            if not n:
-                continue
+    hits, flagged, unreadable = 0, [], []
+    seen = set()
+
+    def unlistable(err):  # os.walk skips a directory it can't list; record it so the pass is not marked clean
+        unreadable.append(os.path.relpath(err.filename, ROOT) if err.filename else '?')
+
+    def scan(fp, last_try):
+        """scrub one file; returns False if it vanished (rotated or removed by a live writer mid-walk)"""
+        nonlocal hits
+        seen.add(fp)
+        try:
+            with open(fp, 'rb') as fh:
+                raw = fh.read()
+        except FileNotFoundError:
+            if last_try:
+                unreadable.append(os.path.relpath(fp, ROOT) + ' (vanished twice)')  # not clean: retry next run
+            return False
+        except OSError:
+            unreadable.append(os.path.relpath(fp, ROOT))  # not checked, so the pass is not clean
+            return True
+        n = sum(raw.count(v.encode()) for v in vals)
+        if n:
             hits += n
-            if f.endswith(TEXT_EXT) and not dry:
+            if fp.endswith(TEXT_EXT) and not dry:
                 mask_in_place(fp, vals)
-            elif not f.endswith(TEXT_EXT):
+            elif not fp.endswith(TEXT_EXT):
                 flagged.append(os.path.relpath(fp, ROOT))
-    return hits, flagged
+        return True
+
+    def wanted(f):
+        return f not in SKIP_FILES and not f.startswith('claude-mem.db')
+
+    walked = []
+    for dp, _, fs in os.walk(ROOT, onerror=unlistable):
+        walked.append(dp)
+        for f in fs:
+            if wanted(f):
+                scan(os.path.join(dp, f), last_try=False)
+    # a live writer can rotate a log after the walk listed it (rename keeps the old mtime, and a fresh file may
+    # take the old name, so no read fails): re-list every directory once and scrub any file the walk never saw,
+    # so the pass never marks clean over a rotated log
+    for dp in walked:
+        try:
+            names = os.listdir(dp)
+        except OSError:
+            unreadable.append(os.path.relpath(dp, ROOT) + ' (rescan failed)')
+            continue
+        for f in names:
+            fp = os.path.join(dp, f)
+            if wanted(f) and fp not in seen and os.path.isfile(fp):
+                scan(fp, last_try=True)
+    return hits, flagged, unreadable
 
 
 def main():
@@ -214,20 +281,56 @@ def main():
         print(f'{len(v)} secret values from {len(L)} stores (settings)')
         for s, n in L:
             print(f'  {n:>3} new  {s}')
-    if not os.path.exists(DB) or not gate(dry):
+    if not os.path.exists(DB):
+        return
+    # serialize gate, scan and state write across concurrent hook processes, so a stale clean pass
+    # can never overwrite a newer retry marker (the lock is released when the process exits)
+    try:
+        os.makedirs(os.path.dirname(STATE) or '.', exist_ok=True)
+        lock = open(STATE + '.lock', 'a')
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    except OSError as e:
+        # never let an unwritable state dir stop the scrub itself: run unserialized and say so
+        print(f'[mem-redact v1] lock unavailable ({type(e).__name__}); running without serialization', file=sys.stderr)
+        lock = None
+    if not gate(dry):
         return
     started = time.time()  # watermark: anything written after this is re-checked next run
-    vals = secret_values()
+    skipped = []
+    vals = secret_values(skipped=skipped)
     db_hits = scrub_db(vals, dry)
-    file_hits, flagged = scrub_files(vals, dry)
-    if not dry and not flagged:
-        os.makedirs(os.path.dirname(STATE), exist_ok=True)
-        json.dump({'clean_at': started, 'values_checked': len(vals), 'version': 1}, open(STATE, 'w'))
-    if db_hits or file_hits or dry:
+    file_hits, flagged, unreadable = scrub_files(vals, dry)
+    # a skipped store or an unchecked file means this pass is not clean: no watermark, so the next run retries in full
+    # an unlocked pass may race a newer one, so it never publishes a clean watermark: it leaves a retry marker
+    if not dry:
+        try:
+            os.makedirs(os.path.dirname(STATE), exist_ok=True)
+            if lock is not None and not flagged and not unreadable and not skipped:
+                json.dump({'clean_at': started, 'values_checked': len(vals), 'version': 1}, open(STATE, 'w'))
+            else:
+                # incomplete: keep the old watermark but persist a retry marker, so a later run whose
+                # mtimes look old (e.g. a directory restored with preserved timestamps) still scans in full
+                try:
+                    with open(STATE) as fh:
+                        prev = json.load(fh)
+                    if not isinstance(prev, dict):
+                        prev = {}
+                except (OSError, ValueError, RecursionError):
+                    prev = {}
+                prev['retry'] = True
+                json.dump(prev, open(STATE, 'w'))
+        except OSError as e:
+            # the state could not be saved: say so, and still print the pass's diagnostics below
+            print(f'[mem-redact v1] state not saved ({type(e).__name__}); the next run repeats a full pass', file=sys.stderr)
+    if db_hits or file_hits or dry or unreadable or skipped:
         verb = 'found' if dry else 'redacted'
         msg = f'[mem-redact v1] {verb} {db_hits} DB cells, {file_hits} file hits; {len(vals)} values checked'
         if flagged:
             msg += f'; binary files still holding secrets: {", ".join(flagged)}'
+        if unreadable:
+            msg += f'; unreadable files not checked: {", ".join(unreadable)}'
+        if skipped:
+            msg += f'; stores skipped (pass not marked clean): {", ".join(skipped)}'
         print(msg, file=sys.stderr)
 
 

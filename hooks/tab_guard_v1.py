@@ -18,14 +18,18 @@ def log(msg):
         os.makedirs(os.path.dirname(LOG), exist_ok=True)
         with open(LOG, "a") as f:
             f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {msg}\n")
-    except Exception:
-        pass
+    except OSError as e:  # the log is a convenience: an unwritable log never changes the decision
+        print(f"tab_guard_v1: log write failed ({type(e).__name__}: {e.strerror})", file=sys.stderr)
 
 
 def main():
     try:
         data = json.load(sys.stdin)
-    except Exception:
+    except (ValueError, RecursionError) as e:  # not JSON or nested too deep: never block a turn on input we can't read
+        print(f"tab_guard_v1: malformed hook input ({type(e).__name__}), not checked", file=sys.stderr)
+        return
+    if not isinstance(data, dict):
+        print("tab_guard_v1: hook input is not an object, not checked", file=sys.stderr)
         return
     if data.get("stop_hook_active"):
         return  # already nudged once this turn; don't loop
@@ -34,13 +38,15 @@ def main():
         return
     created = {"chrome": 0, "app": 0}
     closed = {"chrome": 0, "app": 0}
+    malformed = 0
     with open(path, errors="ignore") as f:
         for line in f:
             if "tabs_c" not in line:
                 continue
             try:
                 content = json.loads(line).get("message", {}).get("content", [])
-            except Exception:
+            except (ValueError, RecursionError, AttributeError):  # torn, too deep or non-object line: skip it, counted below
+                malformed += 1
                 continue
             if not isinstance(content, list):
                 continue
@@ -60,6 +66,8 @@ def main():
                             created[kind] += 1
                         elif n.startswith("tabs_close"):
                             closed[kind] += 1
+    if malformed:
+        log(f"skipped {malformed} malformed transcript line(s) that mention tabs")
     open_chrome = created["chrome"] - closed["chrome"]
     open_app = created["app"] - closed["app"]
     if open_chrome <= 0 and open_app <= 0:

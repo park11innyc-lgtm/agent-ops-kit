@@ -30,11 +30,32 @@ SKIPT = [re.compile(p) for p in S["skipped_test_patterns"]]
 CAP = S["max_items_per_section"]
 
 
-def git(repo, *args):
+GIT_FAILS = []  # git calls that failed during the current git_section; its counts are then reported unavailable
+
+
+def git(repo, *args, may_fail=False):
+    """stdout of a git call. A failure (git missing, timeout, nonzero exit) is printed to stderr and recorded in
+    GIT_FAILS so the report says 'unavailable' instead of zero, unless may_fail marks a nonzero exit as expected."""
     try:
-        return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, timeout=60).stdout
-    except Exception:
+        # surrogateescape: a ref name with non-UTF-8 bytes never aborts the scan and stays distinct from every other
+        # name in comparisons; shown() escapes it only when the report is rendered
+        r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, errors="surrogateescape",
+                           timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"maid: git {args[0] if args else ''} in {repo} failed: {type(e).__name__}", file=sys.stderr)
+        GIT_FAILS.append(f"git {args[0] if args else ''}: {type(e).__name__}")
         return ""
+    if r.returncode != 0 and not may_fail:
+        why = shown((r.stderr or "").strip().splitlines()[0] if (r.stderr or "").strip() else f"exit {r.returncode}")
+        print(f"maid: git {args[0] if args else ''} in {repo} exited {r.returncode}: {why}", file=sys.stderr)
+        GIT_FAILS.append(f"git {args[0] if args else ''}: {why}")
+        return ""
+    return r.stdout
+
+
+def shown(s):
+    """git-derived text for the report: undecodable bytes (kept as surrogates for exact comparison) become \\xNN"""
+    return s.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
 
 
 def walk(root):
@@ -65,15 +86,31 @@ def git_section(repo):
     out = []
     if not (os.path.exists(os.path.join(repo, ".git"))):
         return out
-    head = git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").strip() or "origin/main"
-    merged = {b.strip().lstrip("*+ ").strip() for b in git(repo, "branch", "--merged", head).splitlines()}
+    GIT_FAILS.clear()
+    # no origin/HEAD is normal (fresh clone without set-head): fall back to origin/main
+    head = git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD", may_fail=True).strip()
+    base = git(repo, "rev-parse", "--verify", "-q", "refs/remotes/origin/HEAD^{commit}", may_fail=True).strip() if head else ""
+    if not head:
+        # no origin/HEAD: take the first integration branch that exists. Never the current checkout: on a feature
+        # branch that would mark unmerged topic branches as safe to delete
+        for ref, name in (("refs/remotes/origin/main", "origin/main"), ("refs/remotes/origin/master", "origin/master"),
+                          ("refs/heads/main", "main"), ("refs/heads/master", "master")):
+            sha = git(repo, "rev-parse", "--verify", "-q", ref + "^{commit}", may_fail=True).strip()
+            if sha:
+                head, base = name, sha   # name for the report; the resolved commit for git, so a same-named tag can't win
+                break
+        else:
+            GIT_FAILS.append("no integration branch (origin/HEAD, main or master) to measure merges against")
+            return out + [f"- Git data unavailable ({GIT_FAILS[-1]}): worktree and branch counts not computed"]
+    merged = {b.strip().lstrip("*+ ").strip() for b in git(repo, "branch", "--merged", base or head).splitlines()}
     merged.discard("")
     wt = git(repo, "worktree", "list", "--porcelain").split("\n\n")
     wts = []
     for block in wt:
         path = re.search(r"^worktree (.+)$", block, re.M)
         br = re.search(r"^branch refs/heads/(.+)$", block, re.M)
-        if path and path.group(1) != repo:
+        # compare resolved paths: git reports /private/var/... where the target may be /var/... (macOS symlink)
+        if path and os.path.realpath(path.group(1)) != os.path.realpath(repo):
             b = br.group(1) if br else "(detached)"
             tag = "prunable" if "prunable" in block else ("merged" if b in merged else "")
             wts.append((path.group(1), b, tag))
@@ -83,14 +120,18 @@ def git_section(repo):
         name, _, d = line.partition("|")
         try:
             if dt.datetime.strptime(d, "%Y-%m-%d").date() < cutoff and name not in merged:
-                old.append(f"{name} (last commit {d})")
+                old.append(f"{shown(name)} (last commit {d})")
         except ValueError:
             pass
+    if GIT_FAILS:
+        # couldn't read is not clean: never show zero candidates for a repo git refused
+        out.append(f"- Git data unavailable ({'; '.join(GIT_FAILS[:3])}): worktree and branch counts not computed")
+        return out
     mb = sorted(b for b in merged if b not in ("main", "master", head.split("/")[-1]))
     out.append(f"- Worktrees besides main checkout: **{len(wts)}** ({sum(1 for w in wts if w[2])} merged or prunable)")
     for p, b, t in [w for w in wts if w[2]][:CAP]:
-        out.append(f"  - `{p}` on `{b}` [{t}]")
-    out.append(f"- Local branches already merged into `{head}`: **{len(mb)}** (safe-delete candidates: `git branch -d`)")
+        out.append(f"  - `{shown(p)}` on `{shown(b)}` [{t}]")
+    out.append(f"- Local branches already merged into `{shown(head)}`: **{len(mb)}** (safe-delete candidates: `git branch -d`)")
     out.append(f"- Unmerged branches with no commit in {S['stale_branch_days']}d: **{len(old)}**")
     for o in old[:CAP]:
         out.append(f"  - {o}")

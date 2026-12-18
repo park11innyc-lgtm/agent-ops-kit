@@ -11,9 +11,14 @@ const ZERO = "0".repeat(40);
 const KEY = "sk-" + "ant-" + "A1b2C3d4".repeat(4);
 const MAIL = "dev" + "@" + "example.invalid";
 
+// fixture git never inherits a caller's repository overrides (a hook's GIT_DIR would aim commits at its repo)
+const GIT_OVERRIDES = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_CEILING_DIRECTORIES"];
+const noGitOverrides = (e) => Object.fromEntries(Object.entries(e).filter(([k]) => !GIT_OVERRIDES.includes(k)));
+
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), "pg-"));
-  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
+  const env = { ...noGitOverrides(process.env), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
     GIT_AUTHOR_NAME: "Dev", GIT_AUTHOR_EMAIL: MAIL, GIT_COMMITTER_NAME: "Dev", GIT_COMMITTER_EMAIL: MAIL };
   const git = (...a) => execFileSync("git", a, { cwd: dir, env, encoding: "utf8" }).trim();
   git("init", "-q", "-b", "main");
@@ -127,4 +132,24 @@ test("refusals: no terms file, bad sha, option-looking base", () => {
   assert.equal(gate(r.base, "not-a-sha", { cwd: r.dir, S: S2, log: () => {} }), 2);
   assert.equal(gate(ZERO, sha, { cwd: r.dir, S: S2, base: "--output=/tmp/x", log: () => {} }), 2);
   if (saved !== undefined) process.env.PUSH_GATE_TERMS_FILE = saved;
+});
+
+test("a git failure is refused (exit 2) with only its exit status, never a ref or path", () => {
+  const r = repo();
+  r.commit({ "a.txt": "x\n" });
+  const missing = "e".repeat(40);
+  const { rc, out } = run(r, missing, { opts: { cwd: r.dir } });
+  assert.equal(rc, 2);
+  assert.match(out, /REFUSED: git could not read the range: git failed \(exit \d+\)/);
+  assert.ok(!out.includes(missing) && !out.includes(r.dir));
+  const lines = [];
+  const S = { ...loadSettings(), terms_file: r.terms };
+  assert.equal(gate(r.base, missing, { cwd: join(r.dir, "..", "no-such-dir-" + Date.now()), S, log: (l) => lines.push(l) }), 2);
+});
+
+test("a bug in the gate crashes instead of posing as a git refusal or a block", () => {
+  const r = repo();
+  const sha = r.commit({ "a.txt": "x\n" });
+  // key_exempt_dirs of the wrong type makes the gate itself throw while scanning a commit
+  assert.throws(() => run(r, sha, { key_exempt_dirs: 5 }), TypeError);
 });

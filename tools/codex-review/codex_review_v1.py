@@ -371,6 +371,8 @@ def cmd_status(a):
 
 
 def cmd_resolve(a):
+    if not a.why.strip():
+        sys.exit("resolve needs a reason: it is the audit trail for every fix or dismissal")
     _lk = ledger_lock()
     d = load()
     # review passes can reuse ids, so resolve the first still-open match
