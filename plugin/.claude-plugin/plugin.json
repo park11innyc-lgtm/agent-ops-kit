@@ -1,7 +1,7 @@
 {
   "name": "agent-ops-kit",
-  "version": "1.0.0",
-  "description": "Operating conventions for running AI coding agents with one human in the loop: a global rules template, a done-check that reads back what the user sees, a no-poller handoff between sessions, guardrails for secrets, CI logs and browser tabs, and a report-first cleanup review.",
+  "version": "1.1.0",
+  "description": "Operating conventions for running AI coding agents with one human in the loop: a global rules template, a done-check that reads back what the user sees, a no-poller handoff between sessions, a failure-handling discipline, guardrails for secrets, CI logs and browser tabs, and a report-first cleanup review.",
   "author": {
     "name": "park11innyc-lgtm",
     "url": "https://github.com/park11innyc-lgtm"
@@ -14,7 +14,8 @@
     "guardrails",
     "workflow",
     "verification",
-    "cleanup"
+    "cleanup",
+    "debugging"
   ],
   "privacyPolicyUrl": "https://github.com/park11innyc-lgtm/agent-ops-kit/blob/main/plugin/PRIVACY.md",
   "supportUrl": "https://github.com/park11innyc-lgtm/agent-ops-kit/issues",
