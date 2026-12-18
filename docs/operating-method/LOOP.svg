@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13">
+  <title>The operating loop: plan, route, build, independent review, ship gate, read back, log</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#555"/>
+    </marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#a03030"/>
+    </marker>
+    <style>
+      .box{stroke-width:1.4;rx:8}
+      .plan{fill:#eef3fb;stroke:#2d5aa0}
+      .work{fill:#fbf6ec;stroke:#a06a1d}
+      .gate{fill:#f9eeee;stroke:#a03030}
+      .log{fill:#f3f7ee;stroke:#4a7a2a}
+      .h{font-weight:600;font-size:14}
+      .s{fill:#444;font-size:12}
+      .n{fill:#a03030;font-size:12;font-weight:600}
+      .ln{stroke:#555;stroke-width:1.3;fill:none;marker-end:url(#a)}
+      .fail{stroke:#a03030;stroke-width:1.3;fill:none;stroke-dasharray:5 4;marker-end:url(#r)}
+    </style>
+  </defs>
+  <rect width="960" height="560" fill="#fcfcfc"/>
+  <text x="480" y="34" text-anchor="middle" class="h" font-size="17">The operating loop: nothing counts as done until something outside the agent says so</text>
+
+  <!-- row 1 -->
+  <rect class="box plan" x="40" y="70" width="250" height="96"/>
+  <text x="165" y="96" text-anchor="middle" class="h">1 · Plan</text>
+  <text x="165" y="117" text-anchor="middle" class="s">goal · pieces touched · steps</text>
+  <text x="165" y="135" text-anchor="middle" class="s">one outside verifier</text>
+  <text x="165" y="153" text-anchor="middle" class="s">one "Fails if" line</text>
+
+  <rect class="box work" x="355" y="70" width="250" height="96"/>
+  <text x="480" y="96" text-anchor="middle" class="h">2 · Route</text>
+  <text x="480" y="117" text-anchor="middle" class="s">model + effort per task</text>
+  <text x="480" y="135" text-anchor="middle" class="s">cheap model only for checkable output</text>
+  <text x="480" y="153" text-anchor="middle" class="s">WIP cap before spawning PR work</text>
+
+  <rect class="box work" x="670" y="70" width="250" height="96"/>
+  <text x="795" y="96" text-anchor="middle" class="h">3 · Build in parallel</text>
+  <text x="795" y="117" text-anchor="middle" class="s">up to 21 sessions, own files each</text>
+  <text x="795" y="135" text-anchor="middle" class="s">brief ends RETURN TO: &lt;session&gt;</text>
+  <text x="795" y="153" text-anchor="middle" class="s">result sent back, no pollers</text>
+
+  <!-- row 2 -->
+  <rect class="box gate" x="670" y="236" width="250" height="110"/>
+  <text x="795" y="262" text-anchor="middle" class="h">4 · Independent review</text>
+  <text x="795" y="283" text-anchor="middle" class="s">second model family, every unit</text>
+  <text x="795" y="301" text-anchor="middle" class="s">again whenever the code changes</text>
+  <text x="795" y="319" text-anchor="middle" class="s">dissent rerun if all reviewers agree</text>
+  <text x="795" y="337" text-anchor="middle" class="n">8,612 findings · 2,866 critical/high</text>
+
+  <rect class="box gate" x="355" y="236" width="250" height="110"/>
+  <text x="480" y="262" text-anchor="middle" class="h">5 · Ship gate</text>
+  <text x="480" y="283" text-anchor="middle" class="s">review at the head commit</text>
+  <text x="480" y="301" text-anchor="middle" class="s">no open critical/high · checks green</text>
+  <text x="480" y="319" text-anchor="middle" class="s">merge bound to the checked commit</text>
+  <text x="480" y="337" text-anchor="middle" class="n">227 blocks · 97 of 159 PRs held</text>
+
+  <rect class="box gate" x="40" y="236" width="250" height="110"/>
+  <text x="165" y="262" text-anchor="middle" class="h">6 · Read back</text>
+  <text x="165" y="283" text-anchor="middle" class="s">the surface a person sees,</text>
+  <text x="165" y="301" text-anchor="middle" class="s">not the 200 OK or status flag</text>
+  <text x="165" y="319" text-anchor="middle" class="s">"Verified:" line or "Unverified: why"</text>
+  <text x="165" y="337" text-anchor="middle" class="n">"done but not live": 5.5 → 0 / 30 days</text>
+
+  <!-- row 3 -->
+  <rect class="box log" x="200" y="420" width="560" height="96"/>
+  <text x="480" y="446" text-anchor="middle" class="h">7 · Log and count</text>
+  <text x="480" y="467" text-anchor="middle" class="s">ledger rows · gate decisions · closeout line per unattended run</text>
+  <text x="480" y="485" text-anchor="middle" class="s">monthly correction mining · weekly rules audit with a dissent line</text>
+  <text x="480" y="503" text-anchor="middle" class="s">a counted failure becomes the next rule (back to 1)</text>
+
+  <!-- flow -->
+  <path class="ln" d="M290,118 L353,118"/>
+  <path class="ln" d="M605,118 L668,118"/>
+  <path class="ln" d="M795,166 L795,234"/>
+  <path class="ln" d="M670,291 L607,291"/>
+  <path class="ln" d="M355,291 L292,291"/>
+  <path class="ln" d="M165,346 L165,468 L198,468"/>
+  <path class="ln" d="M760,468 L940,468 L940,56 L165,56 L165,68"/>
+
+  <!-- failure paths -->
+  <path class="fail" d="M570,346 C585,398 705,398 720,348"/>
+  <text x="657" y="402" text-anchor="middle" class="n">blocked: fix, re-review</text>
+  <path class="fail" d="M80,236 C80,205 140,190 160,168"/>
+  <text x="44" y="206" text-anchor="start" class="n">fails: back to plan</text>
+</svg>

@@ -10,6 +10,11 @@ Runtime state defaults to `~/.agent-ops/`.
 **Case study:** [How the ideas became structure](case-study/LEDGER.md): 15 failures, the rule each produced, the
 tool that enforces it, and the measured result, with a [diagram](case-study/ARCHITECTURE.svg) of how the pieces fit.
 
+**Method:** [Operating Claude Code on purpose](docs/OPERATING_METHOD.md): the loop the agents run under (plan, route,
+build, independent review, ship gate, read-back, count), each practice tied to a logged failure, with
+[pre-registered metrics](docs/operating-method/PREREG.md), [results and nulls](docs/operating-method/RESULTS.md) and a
+[diagram](docs/operating-method/LOOP.svg).
+
 ## Install as a Claude Code plugin
 
 ```
