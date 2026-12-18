@@ -11,11 +11,11 @@ RETURN TO: <the requester's session name as the agent list prints it>
 
 and one `Fails if ...` line saying what counts as wrong.
 
-**Runner:** as its last step, send the result to that name with the session-messaging tool:
+**Runner:** as its last step, send the result to that name (another of the user's own sessions) with the session-messaging tool:
 pass/fail counts, failing test names and the commit hash, in 300 words or fewer, with no secrets or PII.
 
-**If the send fails:** write the same text to `reports/returns/<requester>_<date>.md` on the requester's branch
-(or in the project home) and say so in the final message.
+**If the send fails:** write the same text to a local file, `reports/returns/<requester>_<date>.md`, in the requester's project folder
+(don't commit or push it unless the user already said yes) and say so in the final message.
 
 **Neither side runs a watcher or a poller.** The requester's next turn starts from the message (or the file).
 

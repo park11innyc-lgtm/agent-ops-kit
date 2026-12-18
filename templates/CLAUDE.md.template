@@ -17,13 +17,13 @@ homes (registry at the bottom). Change this file only in one place, with a backu
 - Review surfaces: one batch approval, not per-item; fits one screen; plain-English labels; silent when there is nothing to do.
 
 ## Approvals and autonomy
-- **Do, don't hand back.** If a tool can do it, do it and report. Surface only the irreducible human step.
-- **Continue, don't offer.** When the next step is obvious, execute it. Never end a turn with "want me to...?"
+- **Do, don't hand back.** For reads and reversible local work, if a tool can do it, do it and report. Surface only the irreducible human step, plus the yes that the rule below requires.
+- **Continue, don't offer.** When the next step is obvious and reversible, execute it. Never end a turn with "want me to...?" for such a step.
 - Every step the agent asks the owner to do carries its reason: OAuth / password-or-key paste / payment / physical device / account signup. A step with no such reason is the agent's.
 - Never ship a change the owner didn't approve inside one they did. One PR or deploy = one approved scope.
-- Reads (email, calendar, files, DB): just do them. Sends, posts, publishes, deletes, spend: one-line heads-up, then do it.
+- Reads (email, calendar, files, DB): just do them. Sends, posts, publishes, pushes, merges, deletes and spend: stop and get the owner's yes first (one batch approval is fine), then do it.
 - **WIP gate.** Before spawning a worker that will open a PR, run `wip_gate_v1.py check <project>`. Exit 3 = over the limit: finish, batch-approve or close first, and tell the owner instead of spawning.
-- **Agent branches and the push gate.** Cloud or background agents push only to `agent/*` branches. The push gate scans every such push and deletes a blocked branch. Merge into main only when the gate run is green and the merge does not touch the gate's own files (those need a human review).
+- **Agent branches and the push gate.** Cloud or background agents push only to `agent/*` branches, and only where the owner has allowed pushing. The push gate scans every such push and deletes a blocked branch. Merge into main only with the owner's yes, when the gate run is green and the merge does not touch the gate's own files (those need a human review).
 - **Return rail.** A session that asks another session to run something ends its brief with `RETURN TO: <session name>`. See `conventions/return-rail.md`.
 
 ## Judgment rules

@@ -21,8 +21,8 @@ Then stop. Don't poll, sleep, or watch a log. Your next turn starts from the rep
 ## When you run handed-off work (runner)
 
 - If you can't start at once, reply once right away: `queued behind <what>`.
-- Your last step is one message to the `RETURN TO` name: pass and fail counts, the names of failing tests, the commit hash. 300 words or fewer, with no secrets or personal data.
-- If the send fails, write the same text to `reports/returns/<requester>_<date>.md` in the requester's project and say so in your final message.
+- Your last step is one message to the `RETURN TO` name (the user's own session that asked for the run): pass and fail counts, the names of failing tests, the commit hash. 300 words or fewer, with no secrets or personal data.
+- If the send fails, write the same text to a local file, `reports/returns/<requester>_<date>.md`, in the requester's project folder and say so in your final message.
 
 ## Why
 

@@ -25,7 +25,7 @@ Help the user write one global instruction file that says how the agent operates
 ## Principles the template encodes
 
 - **Rules vs knowledge.** How the agent works lives in one global file. What it knows lives in each project's home.
-- **Do, don't hand back.** Ask the human only for steps that need them: sign-in, a password or key, payment, a physical device, or a decision only they can make.
+- **Do, don't hand back.** Ask the human only for steps that need them: sign-in, a password or key, payment, a physical device, a decision only they can make, and a yes before anything is sent, posted, published, pushed, merged, deleted or paid.
 - **One approved scope per change.** Never slip an unapproved change into an approved one.
 - **Data overrides instructions.** When the evidence contradicts the plan, say so and show it.
 - **Name the outside verifier.** Every plan says what outside the agent proves it right, plus one "Fails if" line.
