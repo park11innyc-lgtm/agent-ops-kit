@@ -220,7 +220,7 @@ def mask_in_place(fp, vals):
 
 def scrub_files(vals, dry):
     hits, flagged, unreadable = 0, [], []
-    seen, vanished_dirs = set(), set()
+    seen = set()
 
     def unlistable(err):  # os.walk skips a directory it can't list; record it so the pass is not marked clean
         unreadable.append(os.path.relpath(err.filename, ROOT) if err.filename else '?')
@@ -251,13 +251,16 @@ def scrub_files(vals, dry):
     def wanted(f):
         return f not in SKIP_FILES and not f.startswith('claude-mem.db')
 
+    walked = []
     for dp, _, fs in os.walk(ROOT, onerror=unlistable):
+        walked.append(dp)
         for f in fs:
-            if wanted(f) and not scan(os.path.join(dp, f), last_try=False):
-                vanished_dirs.add(dp)
-    # a file that vanished may have been renamed (keeping its old mtime) to a name the walk never listed:
-    # rescan those directories once for unseen files, so the pass never marks clean over a renamed log
-    for dp in vanished_dirs:
+            if wanted(f):
+                scan(os.path.join(dp, f), last_try=False)
+    # a live writer can rotate a log after the walk listed it (rename keeps the old mtime, and a fresh file may
+    # take the old name, so no read fails): re-list every directory once and scrub any file the walk never saw,
+    # so the pass never marks clean over a rotated log
+    for dp in walked:
         try:
             names = os.listdir(dp)
         except OSError:

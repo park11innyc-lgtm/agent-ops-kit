@@ -364,6 +364,25 @@ class MemRedact(unittest.TestCase):
         self.assertTrue(fired); self.assertEqual(hits, 1); self.assertEqual(unreadable, [])
         self.assertNotIn(secret, (root / "worker.1.log").read_text())
 
+    def test_log_rotated_and_replaced_mid_scan_is_still_scrubbed(self):
+        import builtins, importlib.util
+        from unittest import mock
+        tmp, root, cfg, secret = self.setup_store()
+        log = root / "worker.log"; log.write_text("token=%s\n" % secret)
+        with mock.patch.dict(os.environ, {"MEM_REDACT_SETTINGS": str(cfg)}):
+            spec = importlib.util.spec_from_file_location("mem_redact_v1", HERE / "mem_redact_v1.py")
+            m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+        real_open, fired = builtins.open, []
+
+        def rotating_open(path, *a, **k):   # rotate and recreate between the walk and the read: no read fails
+            if str(path) == str(log) and not fired:
+                fired.append(1); os.rename(log, root / "worker.1.log"); log.write_text("fresh\n")
+            return real_open(path, *a, **k)
+        m.open = rotating_open
+        hits, flagged, unreadable = m.scrub_files(m.secret_values(), False)
+        self.assertTrue(fired); self.assertEqual(hits, 1); self.assertEqual(unreadable, [])
+        self.assertNotIn(secret, (root / "worker.1.log").read_text())
+
     def test_short_keyed_password_scrubbed(self):
         tmp = Path(tempfile.mkdtemp())
         pw = "Kx7" + "q2Lm9"                                   # 8 chars under a PASSWORD key
