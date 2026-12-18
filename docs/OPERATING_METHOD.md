@@ -2,7 +2,7 @@
 
 I run coding agents the way a desk runs risk. The rule is that each piece of work has a stated way to be wrong, a
 check that does not belong to the agent that did the work, and a log that can be counted afterwards. The logs
-below show where the rule holds and where it doesn't yet. This page describes the method, why each piece exists,
+show where it holds and where it doesn't yet. This page describes the method, why each piece exists,
 and what the logs say it has done. The companion [case study](../case-study/LEDGER.md) lists
 the 15 failures the rules came from; [`RESULTS.md`](operating-method/RESULTS.md) has every figure, and
 [`PREREG.md`](operating-method/PREREG.md) fixed the metrics before I computed the new figures.
@@ -63,8 +63,7 @@ carries one `Verified:` line naming what was read back and the result, or `Unver
 cannot see something reports "couldn't read it", never "it isn't there".
 
 **Why.** A quiet read-back once printed PASS while a live service's lock timed out under real load. A second
-read-back, about 13 hours later, caught 8 lock timeouts, and the change was rolled back. The first check was real;
-it was the wrong moment to run it.
+read-back, about 13 hours later, caught 8 lock timeouts, and the change was rolled back.
 
 **Evidence.** Corrections of the form "you said done, the live surface wasn't" went from 5.5 per 30 days to 0 in
 the 30 days to mid-December. Closing messages carrying a `Verified:` or `Unverified:` line were 13% over that
@@ -73,7 +72,7 @@ the 30 days to mid-December. Closing messages carrying a `Verified:` or `Unverif
 ## 4. Forced dissent
 
 **What I do.** In any multi-agent review or vote, if every reviewer agrees in the first round, one is re-run as a
-devil's advocate before the verdict counts. Data still beats votes. The weekly rules audit applies the same idea
+devil's advocate before the verdict counts. The weekly rules audit applies the same idea
 to my own rules: every proposal to loosen or kill a rule carries a dissent line before I see it.
 
 **Why.** Agreement between models that share training data is weak evidence. Dissent is not a guarantee either.
@@ -88,10 +87,8 @@ some fields are left as TODO, so I cannot count how often it mattered.
 
 **What I do.** Each delegation names a model and an effort level, chosen from a routing table by what the task
 needs, how reversible it is, what would catch a wrong answer, and whether an attempt has already failed. The
-default is the strongest model; the cheap model only gets mechanical work whose output a machine can check.
-Quality is never traded for price. A failed step climbs a ladder (strong model at extra-high effort, then the
-largest model) instead of being retried as it was. If the top fails, the answer is a workaround plan, never a bare
-"blocked".
+default is the strongest model; the cheap model only gets mechanical work whose output a machine can check. A failed step climbs a ladder (strong model at extra-high effort, then the
+largest model) instead of being retried as it was.
 
 **Why.** I had blamed output cost on chat text. Measured over 14 days, chat text was about 4% of 99.2M billed
 output tokens and tool inputs about 32% (estimated from characters). The lever was effort and what the agent writes
@@ -99,7 +96,7 @@ into its tools, not the length of its replies.
 
 **Evidence.** Null on outcomes, and a measured gap. There is no A/B of routed against unrouted work; the table
 rests on cost measurements and vendor guidance. And per-task effort is not yet reaching sessions: all 1,122
-sessions in the last monthly check ran at medium. The policy exists; its wiring doesn't yet.
+sessions in the last monthly check ran at medium.
 
 ## 6. Parallel sessions with return rails
 
@@ -118,7 +115,7 @@ times, so that half of the rail is untested.
 ## 7. Cost and token discipline
 
 **What I do.** Measure before guarding. Hard caps on output: five lines for a closing message, figures first,
-detail in a linked file. Reuse scripts instead of regenerating them. Queries aggregate or cap at 200 rows. Sweeps
+detail in a linked file. Queries aggregate or cap at 200 rows. Sweeps
 of more than about 10 fetches go to a subagent that returns 300 words or one table. Every unattended run ends with
 one `CLOSEOUT gate=… wrote=… calls=n/cap` line, and it stops at once on an auth or usage-limit error without
 writing anything partial.
@@ -146,7 +143,6 @@ There is no randomized control: one operator, one fleet, real work. Each row say
 
 ## What this is not
 
-It is not a sandbox. The hooks are tripwires for a cooperative but fallible agent, and an agent that can run
-arbitrary code can route around a text match. It is not proof that each rule causes its gain: several rules
+It is not a sandbox: the hooks are tripwires for a cooperative but fallible agent. It is not proof that each rule causes its gain: several rules
 landed together, and the before/after rows share a period. It is a system whose failures are written down,
 counted, and turned into the next rule, and the counting is the part I would defend first.
