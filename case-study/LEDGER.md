@@ -1,13 +1,13 @@
 # How the ideas became structure
 
-> **In short.** AI agents build most of the software behind a live business with staff (nearly 380,000 records); I build the checks that keep their work from being trusted before it's proven.
+> **In short.** AI agents build most of the software behind a live production system (nearly 380,000 records); I build the checks that keep their work from being trusted before it's proven.
 > - Before limiting what AI agents cost, I measured it: 10 sessions out of nearly 4,000 used a third of everything.
 > - A second AI now reviews every piece the first one builds: 3,702 problems found and fixed so far.
 > - A test passed during a quiet moment and failed under real load; a second check 13 hours later caught it and it was rolled back.
 >
 > **Lesson:** a check that passed once proves little; every rule here starts from a real failure and reports what happened next.
 
-A live business with staff runs on systems that I design and that AI coding agents mostly build. I write the
+A live production system in daily use runs on software that I design and that AI coding agents mostly build. I write the
 rules, the gates and the measurements; the agents write most of the code under them. Each rule below came from a
 failure, and each row carries the result that was measured.
 
@@ -21,13 +21,10 @@ The systems these agents build and guard hold real operating data. Row counts we
 
 | What | Rows |
 |---|---:|
-| Metric snapshots | 268,124 |
-| Team messages | 48,915 |
-| Transactions | 40,832 |
-| Bot events | 9,171 |
-| Per-shift records | 7,419 |
-| Finance audit rows | 2,900 |
-| Staff shifts | 1,832 |
+| Time-series records | 268,124 |
+| Messages | 48,915 |
+| Structured records | 43,732 |
+| Event and activity logs | 18,422 |
 
 ## The operator
 
@@ -51,7 +48,7 @@ private only (—). Cells marked *re-measured 12-11* were read again from the li
 | 7 | 218 tool-server processes (load 315) crashed the desktop app's extensions (10-27) | One shared toolbox → a single background gateway | *Re-measured 12-11:* the shared servers run as 1 gateway process with 3 children | G |
 | 8 | A password landed in the agent memory store (09-15); an unregistered OAuth token file was printed into a transcript (09-16) | Redact on every turn end; register each new credential store the same day | 4 leaked DB cells scrubbed; the transcript scrubbed from 4 copies to 0 | ✅ [mem_redact](../hooks/mem_redact_v1.py) (G: store registry) |
 | 9 | Agent memory was scattered across folders (09-15) | One memory per project; member folders symlink to it | 75 memories routed to project homes, 15 memory folders symlinked | G ([template](../templates/CLAUDE.md.template)) |
-| 10 | Open pull requests piled up past what one person could review (rule 10-13) | A WIP limit per project → fleet board + gate before spawning PR work | Recount after parked PRs were excluded by title: 6/5 HOLD → 1/5 ok (10-29) | G ([base gate](../tools/wip-gate/wip_gate_v1.py); title rule private) |
+| 10 | Open pull requests piled up past review capacity (rule 10-13) | A WIP limit per project → fleet board + gate before spawning PR work | Recount after parked PRs were excluded by title: 6/5 HOLD → 1/5 ok (10-29) | G ([base gate](../tools/wip-gate/wip_gate_v1.py); title rule private) |
 | 11 | Production code had no second reviewer (rule 10-12) | A second model family reviews every production unit once, and again when it changes | First full review: 8 real findings, 3 high. *Re-measured 12-11:* 6,465 findings over 427 units; 3,702 fixed, 777 dismissed, 1,986 open (1,758 medium, batched weekly) | ✅ [codex-review](../tools/codex-review/codex_review_v1.py) |
 | 12 | Merges outran reviews (11-02) | A ship gate: review at the head commit, no open high finding, checks green | Hardened over 7 review rounds. *Re-measured 12-11:* 827 gate decisions: 117 pass, 193 blocked, 507 superseded, 10 logged overrides | G |
 | 13 | A commit reached a shared repo's main branch before its commit gate passed: the exit code was read after an `echo` reset it (11-02) | Capture the gate's exit code directly (`gate; rc=$?`) and stop before commit | The gate passed when re-run on the pushed files | — |
@@ -81,8 +78,8 @@ shown on request and checked against the hash here. Rows with figures from more 
 | 2b | 09-17 | "Concentrated, not fragmented. Top 10 sessions = 34% of all tokens" | `d0951371706bf50a4dcd3ad4fd310be103f91822fd63017586a4d6365ece309b` |
 | 2c | 09-17 | "Session startup is negligible. First-response context across all 3,984 sessions = 1.7% of total." | `7afc077f6db32cc1fc3703fb34a2ca756242365a1cc4baf8b0f2f178e06e9ff2` |
 | 3 | 11-02 | "99.2M billed output tokens. Chat text about 3.8M (4%), tool inputs about 32M (32%) […] Token figures are chars/3.5 estimates." | `d1df6ab3eefdb497f7817e96f85151cd9ccfb556f7a00c645b20599a3eff7dd2` |
-| 4a | 09-30 | "It wrote its report at 20:47 ET." | `d64116560b953b4431e04b7703e46032f64346a7b38a743615b1aab611bfb38c` |
-| 4b | 09-30 | "It then kept chaining […] sleeps until 23:50 ET, and was still going." | `a214bf881cd11ca9ccfd7d627973ddd9784952e6d656b5310401189e53da1202` |
+| 4a | 09-30 | "It wrote its report at 20:47." | `d64116560b953b4431e04b7703e46032f64346a7b38a743615b1aab611bfb38c` |
+| 4b | 09-30 | "It then kept chaining […] sleeps until 23:50, and was still going." | `a214bf881cd11ca9ccfd7d627973ddd9784952e6d656b5310401189e53da1202` |
 | 4c | 09-30 | "The fix was to `TaskStop` the workflow and re-run only the synthesis step […], reading the finished files from disk." | `24f367b275aaabd4bcb08e602fc10d6c81fa938a5c8cd9c657de2467d0577497` |
 | 5 | 09-24 | "The […] chain defects (duplicate claimers, forks, root reset) had ONE root cause." | `d24ca344deef33f0d9839f75fc585f30d43f552d5ba738bd942816a6144409d7` |
 | 6 | 10-09 | "`security add-generic-password -w` got stuck twice, and [the operator] said 'this always happens'." | `058f9a271c5529789bc8b6dbf781d01cf693b2d5e4311afb43921fe984192e8e` |
