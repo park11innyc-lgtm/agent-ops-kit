@@ -45,10 +45,13 @@ tools need your own settings, so copy them from this repo as described below.
   point at settings outside what agent sessions may edit, and give agents least-scope tokens.
 - The review gate trusts the agent to fix or dismiss a finding with a reason; every dismissal is in the ledger for
   a human to audit. If you need human-only dismissal of high/critical findings, gate `resolve` behind your own check.
-- `mem_redact` scrubs every file on each pass it runs, then re-lists each directory once to catch logs rotated
-  mid-scan. A writer that rotates a log again during that window can leave the rotated copy for the next pass,
-  which the next write to the live log triggers. It narrows the race; it cannot close it while files are being
-  written. An incomplete pass (unreadable store, file or folder) never marks itself clean and retries in full.
+- `mem_redact` checks every file on each pass it runs, then re-lists each directory once to catch logs rotated
+  mid-scan. A writer that rotates a log again during that re-list can leave the rotated copy for the next pass,
+  which the next write to the live log triggers: this narrows the race but cannot close it while files are being
+  written. It masks secrets in place only in text files (`.log`, `.jsonl`, `.txt`, `.md`); any other file that
+  holds a secret, such as a rotated `app.log.1`, is only flagged by name and left unchanged, and that pass is not
+  marked clean. Clean or delete flagged files yourself, and configure rotation to keep a text extension. An
+  incomplete pass (unreadable store, file or folder) never marks itself clean and retries in full.
 - Reviewer output is model text: it is redacted and shown as data, never executed. A read-only reviewer can still
   read any file under the reviewed path, so keep secrets out of reviewed trees.
 - `paste_to_keychain` replaces an existing item of the same service on purpose (key rotation). Check the service
