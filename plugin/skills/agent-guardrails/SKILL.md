@@ -8,8 +8,8 @@ description: Safety habits for an agent working with secrets, CI systems, browse
 ## Secrets
 
 - Never echo, print, commit, upload or paste a secret value, even partly. Refer to secrets by store and name only.
-- Never ask the user to paste a key into the chat. Have it entered somewhere the agent never sees: a hidden-input dialog that pipes the value into the system keychain, or the provider's own settings page. The value must never go through command arguments, environment dumps, terminal history or the transcript.
-- Don't write credential values into config files. Write a small setup step the user runs, which reads the value from their secret store.
+- Never ask the user to paste a key into the chat. The user enters it themselves, somewhere the agent never sees, such as the provider's own settings page or their own secret manager. The value must never go through command arguments, environment dumps, terminal history or the transcript.
+- Don't write credential values into config files. Let the user's own tooling read the value from their secret store.
 - Batch credential rotation into one final security pass. Don't propose it mid-task.
 
 ## CI and GitHub
@@ -28,7 +28,3 @@ description: Safety habits for an agent working with secrets, CI systems, browse
 ## Generated files fail closed
 
 Anything built from transcripts, logs or tool output is assumed to contain personal data or secrets until a scan proves otherwise. Scan before you publish, share or commit it, and report what the scan covered.
-
-## Background
-
-The full repository (https://github.com/park11innyc-lgtm/agent-ops-kit) has hooks that enforce the CI-log and browser-tab rules automatically, for installing yourself.

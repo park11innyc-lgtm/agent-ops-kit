@@ -18,7 +18,6 @@ Help the user write one global instruction file that says how the agent operates
 4. Draft the file from the template:
    - Fill the owner section and the project registry from the answers.
    - Keep the sections that fit and cut the ones that don't. Fewer, sharper rules beat a long list.
-   - Lines in the template that name a script or hook (WIP gate, push gate, review gate, paste box, tab guard, memory redactor) point to tools in the full repository, linked under Background. Keep such a line only if the user installs that tool. Otherwise rewrite it as a plain rule or cut it.
 5. Show the draft and write it only on the user's yes. Back up any existing file first, as `CLAUDE.md.bak-<date>`.
 6. For each project in the registry, suggest a short home instruction file: one-line summary, where the authoritative state lives, how to run things, hard rules. That file holds knowledge only. Rules stay in the global file.
 
@@ -33,4 +32,4 @@ Help the user write one global instruction file that says how the agent operates
 
 ## Background
 
-These rules come from running a fleet of coding agents for months. The full repository (https://github.com/park11innyc-lgtm/agent-ops-kit) has a case study: each failure, the rule it produced, the tool that enforces it, and the measured result.
+These rules come from running a fleet of coding agents for months. The source repository (https://github.com/park11innyc-lgtm/agent-ops-kit) has a case study: each failure, the rule it produced, and the measured result.

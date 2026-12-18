@@ -10,5 +10,3 @@ The Claude plugin directory build of [agent-ops-kit](https://github.com/park11in
 | agent-guardrails | Secrets, CI logs, browser tabs, generated files |
 | maid-review | Read-only cleanup report, batch approval |
 | failure-handling | Read the error, fix the cause, escalate after two misses |
-
-For the hooks that enforce these rules automatically, install the full kit from the repository root.

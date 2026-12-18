@@ -1,6 +1,6 @@
 {
   "name": "agent-ops-kit",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Operating conventions for running AI coding agents with one human in the loop: a global rules template, a done-check that reads back what the user sees, a no-poller handoff between sessions, a failure-handling discipline, guardrails for secrets, CI logs and browser tabs, and a report-first cleanup review.",
   "author": {
     "name": "park11innyc-lgtm",
